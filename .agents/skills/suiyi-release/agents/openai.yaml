@@ -1,0 +1,4 @@
+interface:
+  display_name: "随译版本发布"
+  short_description: "自动定版并发布随译 Windows 和 Android 双端版本，提供下载链接。"
+  default_prompt: "使用 $suiyi-release 统一发布 Windows 和 Android 版本，完成后给出版本和下载链接。"
