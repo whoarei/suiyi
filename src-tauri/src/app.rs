@@ -74,7 +74,7 @@ pub struct Runtime {
     store: Store,
     config: Mutex<Config>,
     prefs: Mutex<Preferences>,
-    note_history: Mutex<Vec<String>>,
+    note_history: Mutex<Vec<Guidance>>,
     hotkey: Mutex<Option<HotkeyWorker>>,
     client: reqwest::Client,
     translation_client: reqwest::Client,
@@ -397,15 +397,12 @@ fn trigger(app: &AppHandle) {
 fn remember_note(
     window: WebviewWindow,
     state: State<Runtime>,
-    note: String,
-) -> Result<Vec<String>, String> {
+    guidance: Guidance,
+) -> Result<Vec<Guidance>, String> {
     role(&window, &["main"])?;
-    let note = note.trim();
-    if note.is_empty() || crate::store::utf16_len(note) > 500 {
-        return Err("补充说明最多可输入 500 个字符。".into());
-    }
+    let entry = guidance.resolve(&Choices::new())?;
     let mut history = state.note_history.lock().unwrap();
-    let next = crate::guidance::recent_notes(&history, note);
+    let next = crate::guidance::recent_notes(&history, entry);
     if *history != next {
         state
             .store
@@ -1003,7 +1000,7 @@ pub fn run() {
         note_history: Mutex::new(
             std::fs::read(store.root.join("recent-notes.json"))
                 .ok()
-                .and_then(|v| serde_json::from_slice(&v).ok())
+                .map(|v| crate::guidance::read_history(&v))
                 .unwrap_or_default(),
         ),
         prefs: Mutex::new(prefs.clone()),

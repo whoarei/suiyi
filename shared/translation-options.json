@@ -1,38 +1,38 @@
 [
   {
-    "id": "strategy", "zh": "翻译方式", "en": "Translation approach",
+    "id": "strategy", "color": "#3579BC", "zh": "翻译方式", "en": "Translation approach",
     "options": [
-      {"id": "auto", "zh": "自动", "en": "Automatic"},
+      {"id": "auto", "zh": "自动", "en": "Automatic", "chip": {"zh": "自动译法", "en": "Auto phrasing"}},
       {"id": "literal", "zh": "尽量直译", "en": "Literal", "prompt": "Translate closely, retaining the original wording and structure where intelligible."},
       {"id": "idiomatic", "zh": "自然意译", "en": "Idiomatic", "prompt": "Use idiomatic wording that conveys the intended meaning naturally."}
     ]
   },
   {
-    "id": "register", "zh": "表达风格", "en": "Style",
+    "id": "register", "color": "#7951B2", "zh": "表达风格", "en": "Style",
     "options": [
-      {"id": "auto", "zh": "跟随原文", "en": "Match source"},
+      {"id": "auto", "zh": "跟随原文", "en": "Match source", "chip": {"zh": "原文风格", "en": "Original style"}},
       {"id": "business", "zh": "商务", "en": "Business", "prompt": "Use professional business language."},
       {"id": "casual", "zh": "日常口语", "en": "Conversational", "prompt": "Use everyday conversational language."}
     ]
   },
   {
-    "id": "politeness", "zh": "礼貌程度", "en": "Politeness",
+    "id": "politeness", "color": "#3A8050", "zh": "礼貌程度", "en": "Politeness",
     "options": [
-      {"id": "auto", "zh": "跟随原文", "en": "Match source"},
+      {"id": "auto", "zh": "跟随原文", "en": "Match source", "chip": {"zh": "原文称呼", "en": "Original address"}},
       {"id": "formal", "zh": "正式敬语", "en": "Formal and respectful", "prompt": "Use respectful address and honorifics appropriate to the target language."},
       {"id": "familiar", "zh": "熟人称呼", "en": "Familiar", "prompt": "Use familiar forms of address appropriate between peers."}
     ]
   },
   {
-    "id": "english", "zh": "英语用法", "en": "English variety",
+    "id": "english", "color": "#A86918", "zh": "英语用法", "en": "English variety",
     "options": [
-      {"id": "auto", "zh": "自动", "en": "Automatic"},
+      {"id": "auto", "zh": "自动", "en": "Automatic", "chip": {"zh": "英美不限", "en": "Any English"}},
       {"id": "uk", "zh": "英式英语", "en": "British English", "prompt": "When translating into English, use British English spelling and vocabulary."},
       {"id": "us", "zh": "美式英语", "en": "American English", "prompt": "When translating into English, use American English spelling and vocabulary."}
     ]
   },
   {
-    "id": "output", "zh": "输出形式", "en": "Output format",
+    "id": "output", "color": "#B14B69", "zh": "输出形式", "en": "Output format",
     "options": [
       {"id": "translation", "zh": "仅译文", "en": "Translation only"},
       {"id": "bilingual", "zh": "双语对照", "en": "Source and translation"}

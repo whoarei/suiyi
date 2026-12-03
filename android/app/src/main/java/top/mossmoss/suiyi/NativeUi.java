@@ -177,7 +177,7 @@ final class NativeUi {
         return Math.round(value * context.getResources().getDisplayMetrics().density);
     }
 
-    private static GradientDrawable shape(Context context, int color, boolean outline) {
+    static GradientDrawable shape(Context context, int color, boolean outline) {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(context.getColor(color));
         shape.setCornerRadius(dp(context, 16));

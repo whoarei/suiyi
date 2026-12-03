@@ -4,7 +4,7 @@
 
 [Windows 客户端设计](design/windows.md) · [Android 客户端设计](design/android.md) · [文档目录](README.md)
 
-本文于 2026 年 12 月 3 日对照仓库代码整理，以 v1.2.1 标签为发布基线。Windows 更新安装时机的改动标为工作区设计。[v1.2.1 版本说明](releases/v1.2.1.md)
+本文于 2026 年 12 月 3 日对照仓库代码整理，以 v1.3.0 标签为发布基线。Windows 更新安装时机的改动标为工作区设计。[v1.3.0 版本说明](releases/v1.3.0.md)
 
 ## 从选区到译文
 
@@ -46,7 +46,7 @@ flowchart LR
 ## 数据边界
 
 - **翻译服务**接收当前翻译所需的原文、模型、提示词和对应地址的凭据。本次已应用的补充说明也随请求发送。Windows 的截图像素在本机识别。选择“截图取字”可全程在本地完成。
-- **本地存储**保存配置与加密凭据。Windows 使用当前用户范围的 DPAPI，Android 使用 Keystore 持有的 AES 密钥。草稿和译文没有持久历史。应用在本地保留最近使用的补充说明，最多 20 条。[Windows 存储设计](design/windows.md#配置与凭据) · [Android 存储设计](design/android.md#服务配置与凭据)
+- **本地存储**保存配置与加密凭据。Windows 使用当前用户范围的 DPAPI，Android 使用 Keystore 持有的 AES 密钥。草稿和译文没有持久历史。应用在本地保留最近 20 组已应用的标签和手写说明。重复应用同一组合会将它移到最前。[Windows 存储设计](design/windows.md#配置与凭据) · [Android 存储设计](design/android.md#服务配置与凭据)
 - **剪贴板与宿主**由平台控制。Windows 原生选区读取可能先将选中文字写入剪贴板，回填时会写入译文。Android 划词替换通过 Intent 返回结果，用户选择复制时才将译文写入剪贴板。
 - **更新服务**访问仓库的正式 GitHub Release，使用独立的下载地址和附件校验流程。更新请求不携带翻译 Key。[Windows 更新](design/windows.md#安装更新与验证) · [Android 更新](design/android.md#apk-更新与测试)
 

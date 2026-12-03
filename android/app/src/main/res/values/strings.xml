@@ -110,6 +110,8 @@
     <string name="translation_note">Translation note</string>
     <string name="note_example">For example, ticket means a support request here</string>
     <string name="apply_options">Apply</string>
-    <string name="recent_notes">Recent notes</string>
-    <string name="use_default">Use default (%1$s)</string>
+    <string name="recent_notes">Recently used</string>
+    <string name="remove_tag">Remove %1$s</string>
+    <string name="selected_tag" translatable="false">%1$s ✓</string>
+    <string name="removable_tag" translatable="false">%1$s ×</string>
 </resources>

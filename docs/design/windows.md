@@ -50,7 +50,7 @@ HTML、CSS 和 JavaScript 随程序打包。前端通过 Tauri IPC 请求翻译�
 | 接口、模型、语言组合 | `%LOCALAPPDATA%\TranslationFloat\settings.json`。版本 3 保存 `PrimaryLanguage` 和 `SecondaryLanguage`，读取旧配置时以旧目标语言补入组合。 |
 | API Key | 同目录下按归一化地址的 SHA-256 命名的 `api-<摘要>.key`，使用 Windows DPAPI 当前用户范围加密。同地址留空会复用已存凭据。旧 `deepseek.key` 与环境变量回退限于旧 DeepSeek 地址。 |
 | 快捷键、快速模式、配色及开机启动 | `HKCU\Software\Suiyi` 保存偏好。开启登录启动时写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `Suiyi` 值。 |
-| 草稿、翻译缓存与诊断 | 原文和译文留在内存。本地 `m0.log` 记录操作阶段和结果，超过 256 KiB 时轮换。最近使用的补充说明单独存入 `recent-notes.json`。 |
+| 草稿、翻译缓存与诊断 | 原文和译文留在内存。本地 `m0.log` 记录操作阶段和结果，超过 256 KiB 时轮换。最近 20 组本次标签和说明单独存入 `recent-notes.json`。 |
 
 托盘可以独立保存语言组合，设置页同步两项语言并保留尚未保存的接口草稿。单改语言组合会取消使用旧组合的请求，沿用原有凭据。[配置与迁移](../../src-tauri/src/store.rs) · [语言组合](../../src-tauri/src/language.rs) · [日志](../../src-tauri/src/logging.rs)
 

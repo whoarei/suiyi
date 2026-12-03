@@ -1,6 +1,7 @@
 import { TranslationSession, hotkeyFromEvent, displayHotkey } from './controller.js';
 import { createTranslator, localizeElement } from './i18n.js';
 import { changeLanguagePair, formatLanguagePair } from './languages.js';
+import { guidanceEditor } from './guidance.js';
 import { translateScreenshot } from './screenshot.js';
 let t = (source) => source;
 const { invoke } = window.__TAURI__.core;
@@ -27,7 +28,7 @@ function languagePairInputs(primaryId, secondaryId) {
   set(bootData.config);
   return { set, value: () => ({ ...pair }) };
 }
-function optionFields(container, temporary) {
+function optionFields(container) {
   const selects = new Map();
   const label = item => bootData.locale === 'en' ? item.en : item.zh;
   for (const group of bootData.optionGroups) {
@@ -35,19 +36,14 @@ function optionFields(container, temporary) {
     const select = document.createElement('select');
     field.append(label(group), select);
     container.append(field);
-    if (temporary) select.add(new Option('', ''));
     for (const choice of group.options) select.add(new Option(label(choice), choice.id));
     selects.set(group.id, select);
   }
   return {
-    set(values, defaults = {}) {
+    set(values) {
       for (const group of bootData.optionGroups) {
         const select = selects.get(group.id);
-        if (temporary) {
-          const inherited = group.options.find(o => o.id === defaults[group.id]) || group.options[0];
-          select.options[0].textContent = t('沿用设置（{value}）', { value: label(inherited) });
-        }
-        select.value = values[group.id] ?? (temporary ? '' : group.options[0].id);
+        select.value = values[group.id] ?? group.options[0].id;
       }
     },
     read() { return Object.fromEntries([...selects].filter(([, s]) => s.value).map(([key, s]) => [key, s.value])); }
@@ -133,11 +129,15 @@ if (view === 'main') {
           </div>
         </div>
         <details id="guidance" class="guidance"><summary>本次补充</summary>
-          <div id="override-options" class="option-fields"></div>
+          <div id="override-options" class="chip-flow"></div>
           <label class="note-label" for="note">补充说明</label>
-          <textarea id="note" class="field" rows="2" maxlength="500" placeholder="例如：这里的 ticket 指工单"></textarea>
-          <div class="note-actions"><select id="recent-notes" aria-label="最近使用的说明"></select>
+          <div class="note-editor">
+            <div id="note-tokens" class="chip-flow"></div>
+            <textarea id="note" rows="2" maxlength="500" placeholder="例如：这里的 ticket 指工单"></textarea>
+          </div>
+          <div class="note-actions"><button id="recent-notes" type="button" class="secondary" aria-expanded="false" aria-controls="note-history">最近使用</button>
             <button id="apply-note" type="button" class="primary">应用</button></div>
+          <div id="note-history" class="note-history" hidden></div>
         </details>
         <div id="popup-feedback" class="popup-feedback" hidden>
           <p id="status" class="status"></p><button id="retry" type="button" class="secondary" hidden>重试</button>
@@ -152,16 +152,14 @@ if (view === 'main') {
   let selectionDraft = false, preview = false, sourceExpanded = false;
   let busy = false, resultComposing = false, copyTimer, focusTimer;
   let shot = null, captureId = 0, selecting = false, failedSelection = false;
-  const editor = optionFields($('override-options'), true);
   const panel = $('guidance');
+  const editor = guidanceEditor(panel, bootData.optionGroups, bootData.locale, t);
+  editor.setHistory(bootData.noteHistory);
   let defaults = bootData.config.choices;
   let guidance = { choices: {}, note: '' };
-  let history = bootData.noteHistory;
+  let savingHistory = Promise.resolve();
   function showEditor() {
-    editor.set(guidance.choices, defaults);
-    $('note').value = guidance.note;
-    $('recent-notes').replaceChildren(new Option(t('最近使用的说明'), ''), ...history.map(note => new Option(note, note)));
-    $('recent-notes').disabled = !history.length;
+    editor.set(guidance);
     panel.querySelector('summary').textContent = t(guidance.note || Object.keys(guidance.choices).length ? '本次补充（已应用）' : '本次补充');
   }
   function resetGuidance() {
@@ -170,16 +168,16 @@ if (view === 'main') {
     showEditor();
   }
   panel.ontoggle = () => { if (panel.open) showEditor(); fit(); };
-  $('recent-notes').onchange = event => { if (event.target.value) $('note').value = event.target.value; };
-  $('apply-note').onclick = async () => {
-    guidance = { choices: editor.read(), note: $('note').value.trim() };
+  $('apply-note').onclick = () => {
+    const entry = editor.read();
+    guidance = entry;
     panel.open = false;
     showEditor();
     clearCopyFeedback();
     session.update(session.source);
-    if (guidance.note) {
-      try { history = await invoke('remember_note', { note: guidance.note }); }
-      catch (error) { context.message = String(error); context.error = true; session.emit(); }
+    if (entry.note || Object.keys(entry.choices).length) {
+      savingHistory = savingHistory.then(() => invoke('remember_note', { guidance: entry }))
+        .then(editor.setHistory).catch(error => { context.message = String(error); context.error = true; session.emit(); });
     }
   };
   showEditor();
@@ -397,13 +395,13 @@ if (view === 'main') {
     }
   }
   renderLanguages(bootData.config);
-  await listen('config-changed', ({ payload }) => { clearCopyFeedback(); defaults = payload.choices; renderLanguages(payload); if (panel.open) editor.set(editor.read(), defaults); session.update(session.source); });
+  await listen('config-changed', ({ payload }) => { clearCopyFeedback(); defaults = payload.choices; renderLanguages(payload); session.update(session.source); });
   window.addEventListener('blur', () => { if (!busy && !selecting) { session.suspend(); context.hasTarget = false; } });
   window.addEventListener('focus', () => { if (session.suspended && !selecting) session.resume(); });
   wireFrame(); open(context);
 } else if (view === 'settings') {
   root.innerHTML = `<section class="panel settings">${header('设置')}<div class="body"><div class="row"><label for="address">API</label><div class="field input-group"><input id="address" placeholder="https://example.com/v1" autocomplete="off" spellcheck="false"></div></div><div class="row"><label for="key">Key</label><div class="field input-group"><input id="key" type="password" placeholder="API Key" autocomplete="off" spellcheck="false">${icon('eye', '显示密钥', 'eye')}</div></div><div class="row"><label for="model">模型</label><div class="field input-group"><input id="model" placeholder="模型名称" autocomplete="off" spellcheck="false">${icon('download', '获取模型', 'models')}<div class="model-options hidden" id="model-options"></div></div></div><div class="row"><label for="primary-language">主要语言</label><div class="field input-group"><select id="primary-language" aria-label="主要语言"></select></div></div><div class="row"><label for="secondary-language">常用外语</label><div class="field input-group"><select id="secondary-language" aria-label="常用外语"></select></div></div><div class="row"><label for="shortcut">快捷键</label><div class="field input-group"><button id="shortcut" class="hotkey" title="点击后按下新组合键"></button>${icon('reset', '恢复默认快捷键', 'reset')}</div></div><details id="default-guidance" class="guidance"><summary>默认翻译偏好</summary><div class="option-fields" id="default-options"></div></details><div class="settings-bottom"><label class="switch-label"><input id="quick" class="switch" type="checkbox">快速模式</label><button class="secondary" id="test">测试</button><button class="primary" id="save">保存</button></div><p class="status" id="status"></p></div></section>`;
-  const defaultEditor = optionFields($('default-options'), false);
+  const defaultEditor = optionFields($('default-options'));
   $('default-guidance').ontoggle = fit;
   $('quick').closest('label').title = t(quickModeHint);
   const languageEditor = languagePairInputs('primary-language', 'secondary-language');

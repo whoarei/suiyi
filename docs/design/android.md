@@ -32,7 +32,7 @@ Android 端使用 Java 和原生 Activity，包名为 `top.mossmoss.suiyi`，最
 
 设置页可以用当前草稿查询模型、用两个方向的样例测试连接，保存后才更新应用配置。正式构建只接受 HTTPS 服务，调试构建另允许 `127.0.0.1` 上的 HTTP 测试服务。翻译与模型查询均关闭自动重定向。[设置页](../../android/app/src/main/java/top/mossmoss/suiyi/SettingsActivity.java) · [网络客户端](../../android/app/src/main/java/top/mossmoss/suiyi/TranslationClient.java)
 
-私有 `SharedPreferences` 保存演示开关、直接替换偏好、当前地址、模型、语言组合和配置修订号。Android Keystore 持有 AES 密钥，客户端用 AES-GCM 加密 API Key，并把归一化服务地址作为关联数据。配置中只存当前地址的密文与 IV，同地址留空复用原 Key，改地址且未填新 Key 时清除旧凭据。翻译偏好和最近补充说明也保存在该应用的私有偏好中。[配置与加密](../../android/app/src/main/java/top/mossmoss/suiyi/TranslationSettings.java)
+私有 `SharedPreferences` 保存演示开关、直接替换偏好、当前地址、模型、语言组合和配置修订号。Android Keystore 持有 AES 密钥，客户端用 AES-GCM 加密 API Key，并把归一化服务地址作为关联数据。配置中只存当前地址的密文与 IV，同地址留空复用原 Key，改地址且未填新 Key 时清除旧凭据。翻译偏好和最近 20 组本次标签及说明也保存在该应用的私有偏好中。[配置与加密](../../android/app/src/main/java/top/mossmoss/suiyi/TranslationSettings.java)
 
 ## APK 更新与测试
 

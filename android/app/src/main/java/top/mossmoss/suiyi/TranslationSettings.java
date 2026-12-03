@@ -14,10 +14,14 @@ import java.security.KeyStore;
 import java.security.ProviderException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Locale;
 
 import org.json.JSONArray;
 import org.json.JSONException;
+import org.json.JSONObject;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -37,10 +41,12 @@ final class TranslationSettings {
     final int revision;
     final boolean hasKey;
     private final SharedPreferences preferences;
+    private final Context appContext;
     private final String encrypted;
     private final String encodedIv;
 
     TranslationSettings(Context context) {
+        appContext = context.getApplicationContext();
         preferences = context.getSharedPreferences("translation", Context.MODE_PRIVATE);
         defaults = TranslationGuidance.fromChoices(preferences.getString("translationOptions", "{}"));
         demo = preferences.getBoolean("demo", true);
@@ -83,24 +89,53 @@ final class TranslationSettings {
         return edit.commit();
     }
 
-    List<String> recentNotes() {
-        List<String> notes = new ArrayList<>();
+    private static final int HISTORY_LIMIT = 20;
+
+    List<TranslationGuidance> recentNotes() {
+        List<TranslationGuidance> history = new ArrayList<>();
         try {
             JSONArray stored = new JSONArray(preferences.getString("recentNotes", "[]"));
-            for (int i = 0; i < stored.length(); i++) notes.add(stored.getString(i));
+            for (int i = 0; i < stored.length() && history.size() < HISTORY_LIMIT; i++) {
+                TranslationGuidance entry = readEntry(stored.opt(i));
+                if (entry != null && entry.active() && entry.note.length() <= TranslationGuidance.MAX_NOTE
+                        && !history.contains(entry)) history.add(entry);
+            }
         } catch (JSONException ignored) {
-            return new ArrayList<>();
+            return Collections.emptyList();
         }
-        return notes;
+        return history;
     }
 
-    void rememberNote(String note) {
-        if (note.isEmpty()) return;
-        List<String> notes = recentNotes();
-        notes.remove(note);
-        notes.add(0, note);
-        if (notes.size() > 20) notes = notes.subList(0, 20);
-        preferences.edit().putString("recentNotes", new JSONArray(notes).toString()).apply();
+    private TranslationGuidance readEntry(Object item) {
+        if (item instanceof String note) return new TranslationGuidance(Collections.emptyMap(), note);
+        if (!(item instanceof JSONObject object) || !(object.opt("note") instanceof String note)) return null;
+        JSONObject saved = object.optJSONObject("choices");
+        if (saved == null) return null;
+        Map<String, String> choices = new LinkedHashMap<>();
+        for (TranslationGuidance.Group group : TranslationGuidance.groups(appContext)) {
+            Object id = saved.opt(group.id());
+            for (TranslationGuidance.Choice option : group.options()) {
+                if (option.id().equals(id)) choices.put(group.id(), option.id());
+            }
+        }
+        return choices.size() == saved.length() ? new TranslationGuidance(choices, note) : null;
+    }
+
+    void rememberNote(TranslationGuidance entry) {
+        if (!entry.active()) return;
+        List<TranslationGuidance> history = new ArrayList<>(recentNotes());
+        history.remove(entry);
+        history.add(0, entry);
+        JSONArray stored = new JSONArray();
+        try {
+            for (int i = 0; i < Math.min(history.size(), HISTORY_LIMIT); i++) {
+                TranslationGuidance item = history.get(i);
+                stored.put(new JSONObject().put("choices", new JSONObject(item.choices)).put("note", item.note));
+            }
+        } catch (JSONException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+        preferences.edit().putString("recentNotes", stored.toString()).apply();
     }
 
     String readKey() throws GeneralSecurityException {

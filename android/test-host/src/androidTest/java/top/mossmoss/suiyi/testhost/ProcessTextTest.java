@@ -129,7 +129,7 @@ public final class ProcessTextTest {
     }
 
     @Test
-    public void appliedNoteCanBeReusedOnANewSharedDraft() {
+    public void appliedCombinationCanBeReusedOnANewSharedDraft() {
         configureDemo(false);
         Intent share = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Hello");
         openMain(share);
@@ -137,19 +137,31 @@ public final class ProcessTextTest {
         AccessibilityNodeInfo field = waitFor(label("note_example"));
         assertNotNull(field);
         String note = "ticket = support case";
+        boolean chinese = label("translation_note").equals("补充说明");
+        String literal = chinese ? "尽量直译" : "Literal";
+        String idiomatic = chinese ? "自然意译" : "Idiomatic";
+        String business = chinese ? "商务" : "Business";
         setText(field, note);
+        click(idiomatic);
+        click(literal);
+        assertNotNull(waitFor(literal + " ×"));
+        assertNull(find(idiomatic + " ×"));
+        assertNotNull(waitFor(note));
         click(label("apply_options"));
-        assertNotNull(waitFor("你好"));
+        assertNotNull(waitFor(label("copy")));
         assertNotNull(waitFor(label("this_translation_active")));
 
         openMain(share);
         click(label("this_translation"));
         assertNotNull(waitFor(label("note_example")));
+        click(business);
         clickWithScroll(label("recent_notes"));
-        click(note);
+        click(literal + "\n" + note);
         assertNotNull(waitFor(note));
+        assertNotNull(waitFor(literal + " ×"));
+        assertNull(find(business + " ×"));
         click(label("apply_options"));
-        assertNotNull(waitFor("你好"));
+        assertNotNull(waitFor(label("copy")));
     }
 
     @Test

@@ -27,8 +27,8 @@ final class TranslationGuidance {
             return "zh".equals(language) ? zh : en;
         }
     }
-    record Choice(String id, Label label, String prompt) {}
-    record Group(String id, Label label, List<Choice> options) {}
+    record Choice(String id, Label label, Label chip, String prompt) {}
+    record Group(String id, Label label, int color, List<Choice> options) {}
     static final int MAX_NOTE = 500;
     static final TranslationGuidance EMPTY = new TranslationGuidance(Collections.emptyMap(), "");
     private static List<Group> catalog;
@@ -55,9 +55,12 @@ final class TranslationGuidance {
                 JSONArray options = group.getJSONArray("options");
                 for (int j = 0; j < options.length(); j++) {
                     JSONObject option = options.getJSONObject(j);
-                    choices.add(new Choice(option.getString("id"), label(option), option.optString("prompt")));
+                    Label label = label(option);
+                    Label chip = option.has("chip") ? label(option.getJSONObject("chip")) : label;
+                    choices.add(new Choice(option.getString("id"), label, chip, option.optString("prompt")));
                 }
-                groups.add(new Group(group.getString("id"), label(group), choices));
+                groups.add(new Group(group.getString("id"), label(group),
+                        android.graphics.Color.parseColor(group.getString("color")), choices));
             }
         } catch (IOException | JSONException error) {
             throw new IllegalStateException("Invalid translation options asset", error);
@@ -117,6 +120,12 @@ final class TranslationGuidance {
         }
         return result;
     }
+
+    @Override public boolean equals(Object value) {
+        return value instanceof TranslationGuidance other && note.equals(other.note) && choices.equals(other.choices);
+    }
+
+    @Override public int hashCode() { return 31 * choices.hashCode() + note.hashCode(); }
 
     boolean active() { return !note.isEmpty() || !choices.isEmpty(); }
 }

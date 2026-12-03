@@ -1,5 +1,4 @@
 {
-  "沿用设置（{value}）": "Use default ({value})",
   "仍在翻译，可按 Esc 取消。": "Still translating. Press Esc to cancel.",
   "仍在翻译，再按一次快捷键可取消。": "Still translating. Press the shortcut again to cancel.",
   "仍在测试翻译连接…": "Still testing the translation connection…",
@@ -7,7 +6,8 @@
   "本次补充": "For this translation",
   "本次补充（已应用）": "For this translation (applied)",
   "补充说明": "Translation note",
-  "最近使用的说明": "Recent notes",
+  "最近使用": "Recently used",
+  "移除 {tag}": "Remove {tag}",
   "应用": "Apply",
   "默认翻译偏好": "Default translation preferences",
   "例如：这里的 ticket 指工单": "For example, ticket means a support request here",
