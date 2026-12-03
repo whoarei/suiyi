@@ -49,6 +49,7 @@ public final class SettingsActivity extends Activity {
     private TextView updateStatus;
     private File updateApk;
     private TranslationSettings saved;
+    private TranslationGuidance defaults;
     private Language primary;
     private Language other;
 
@@ -56,6 +57,7 @@ public final class SettingsActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         saved = new TranslationSettings(this);
+        defaults = state == null ? saved.defaults : TranslationGuidance.fromChoices(state.getString("choices", saved.defaults.encodeChoices()));
         primary = Language.fromCode(state == null ? "" : state.getString("primary"), saved.primary);
         other = Language.fromCode(state == null ? "" : state.getString("other"), saved.other);
         NativeUi.Page page = NativeUi.page(this);
@@ -67,6 +69,8 @@ public final class SettingsActivity extends Activity {
         primaryButton = languageRow(preferences, R.string.primary_language, true);
         otherButton = languageRow(preferences, R.string.other_language, false);
         addNote(preferences, R.string.language_rule);
+        preferences.addView(NativeUi.button(this, R.string.default_options, false, view ->
+                GuidanceDialog.show(this, saved, defaults, false, next -> defaults = next)));
         quick = new Switch(this);
         quick.setText(R.string.quick_mode);
         quick.setMinHeight(NativeUi.dp(this, 48));
@@ -156,6 +160,7 @@ public final class SettingsActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        out.putString("choices", defaults.encodeChoices());
         out.putString("address", address.getText().toString());
         out.putString("model", model.getText().toString());
         out.putString("primary", primary.code);
@@ -329,7 +334,7 @@ public final class SettingsActivity extends Activity {
         setIdle();
         try {
             if (saved.save(demo.isChecked(), quick.isChecked(), draft.address, draft.model,
-                    primary, other, draft.key, draft.clearKey)) {
+                    primary, other, draft.key, draft.clearKey, defaults)) {
                 saved = new TranslationSettings(this);
                 key.setText("");
                 clearKey.setChecked(false);

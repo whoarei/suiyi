@@ -117,6 +117,48 @@ fn serve(responses: Vec<Response>) -> Fake {
 }
 
 #[tokio::test]
+async fn temporary_guidance_overrides_one_default_without_changing_source_or_line_protocol() {
+    use crate::guidance::{Choices, Guidance};
+    let fake = serve(vec![response(
+        200,
+        translated(r#"{"lines":["one","two"]}"#),
+    )]);
+    let mut provider = Provider::new(api::client(), &fake.url, "model", "").unwrap();
+    let defaults = Choices::from([
+        ("strategy".into(), "literal".into()),
+        ("english".into(), "uk".into()),
+    ]);
+    provider.guidance = Guidance {
+        choices: Choices::from([
+            ("strategy".into(), "idiomatic".into()),
+            ("output".into(), "bilingual".into()),
+        ]),
+        note: "  ticket = support case  ".into(),
+    }
+    .resolve(&defaults)
+    .unwrap();
+    let result = provider
+        .translate("first\r\nsecond", &CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(result, "first\r\nsecond\r\n\r\none\r\ntwo");
+    let requests = fake.requests.lock().unwrap();
+    let messages = &requests[0].1["messages"];
+    let instructions = messages[0]["content"].as_str().unwrap();
+    for expected in [
+        "idiomatic",
+        "British English",
+        "ticket = support case",
+        "exactly 2 strings",
+    ] {
+        assert!(instructions.contains(expected));
+    }
+    assert!(!instructions.contains("Translate closely"));
+    assert_eq!(messages[1]["content"], "first\r\nsecond");
+    assert_eq!(defaults["strategy"], "literal");
+}
+
+#[tokio::test]
 async fn minimal_protocol_and_endpoint() {
     let fake = serve(vec![response(200, translated("Hello"))]);
     let p = Provider::new(

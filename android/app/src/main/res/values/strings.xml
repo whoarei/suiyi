@@ -10,7 +10,7 @@
     <string name="api_model">Model</string>
     <string name="api_key">API key (optional)</string>
     <string name="clear_key">Clear saved key</string>
-    <string name="api_note">Each request sends the text being translated to the configured address. The API key is encrypted on this device.</string>
+    <string name="api_note">Each request sends the source text, wording preferences and selected note to the configured address. The API key is encrypted on this device.</string>
     <string name="save">Save</string>
     <string name="saved">Saved</string>
     <string name="save_failed">Could not save settings.</string>
@@ -102,4 +102,12 @@
     <string name="update_install_failed">Could not open the Android installer.</string>
     <string name="update_install_rejected">Android could not install the update. Try again.</string>
     <string name="demo_pair">Simplified Chinese ⇄ English · Demo</string>
+    <string name="default_options">Default translation preferences</string>
+    <string name="this_translation">For this translation</string>
+    <string name="this_translation_active">For this translation (applied)</string>
+    <string name="translation_note">Translation note</string>
+    <string name="note_example">For example, ticket means a support request here</string>
+    <string name="apply_options">Apply</string>
+    <string name="recent_notes">Recent notes</string>
+    <string name="use_default">Use default (%1$s)</string>
 </resources>

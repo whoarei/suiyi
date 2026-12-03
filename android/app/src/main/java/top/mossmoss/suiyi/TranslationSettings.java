@@ -12,7 +12,12 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.security.ProviderException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+
+import org.json.JSONArray;
+import org.json.JSONException;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -22,6 +27,7 @@ import javax.crypto.spec.GCMParameterSpec;
 final class TranslationSettings {
     private static final String KEY_ALIAS = "suiyi-translation-key";
 
+    final TranslationGuidance defaults;
     final boolean demo;
     final boolean quick;
     final String address;
@@ -36,6 +42,7 @@ final class TranslationSettings {
 
     TranslationSettings(Context context) {
         preferences = context.getSharedPreferences("translation", Context.MODE_PRIVATE);
+        defaults = TranslationGuidance.fromChoices(preferences.getString("translationOptions", "{}"));
         demo = preferences.getBoolean("demo", true);
         quick = preferences.getBoolean("quick", false);
         address = preferences.getString("address", "");
@@ -53,9 +60,10 @@ final class TranslationSettings {
     }
 
     boolean save(boolean demo, boolean quick, String address, String model,
-                 Language primary, Language other, String newKey, boolean clearKey)
+                 Language primary, Language other, String newKey, boolean clearKey, TranslationGuidance defaults)
             throws GeneralSecurityException {
         SharedPreferences.Editor edit = preferences.edit()
+                .putString("translationOptions", defaults.encodeChoices())
                 .putBoolean("demo", demo)
                 .putBoolean("quick", quick)
                 .putString("address", address)
@@ -73,6 +81,26 @@ final class TranslationSettings {
             edit.putString("iv", encode(cipher.getIV()));
         }
         return edit.commit();
+    }
+
+    List<String> recentNotes() {
+        List<String> notes = new ArrayList<>();
+        try {
+            JSONArray stored = new JSONArray(preferences.getString("recentNotes", "[]"));
+            for (int i = 0; i < stored.length(); i++) notes.add(stored.getString(i));
+        } catch (JSONException ignored) {
+            return new ArrayList<>();
+        }
+        return notes;
+    }
+
+    void rememberNote(String note) {
+        if (note.isEmpty()) return;
+        List<String> notes = recentNotes();
+        notes.remove(note);
+        notes.add(0, note);
+        if (notes.size() > 20) notes = notes.subList(0, 20);
+        preferences.edit().putString("recentNotes", new JSONArray(notes).toString()).apply();
     }
 
     String readKey() throws GeneralSecurityException {

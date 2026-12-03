@@ -5,6 +5,7 @@ plugins {
 android {
     namespace 'top.mossmoss.suiyi'
     compileSdk 36
+    sourceSets.main.assets.srcDir('../../shared')
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -14,8 +15,8 @@ android {
         applicationId 'top.mossmoss.suiyi'
         minSdk 23
         targetSdk 36
-        versionCode 7
-        versionName '1.1.0'
+        versionCode 8
+        versionName '1.2.0'
     }
 }
 

@@ -12,6 +12,8 @@ pub struct Config {
     pub model: String,
     #[serde(default)]
     pub base_url: String,
+    #[serde(default)]
+    pub choices: crate::guidance::Choices,
     #[serde(
         default = "TargetLanguage::primary_default",
         deserialize_with = "TargetLanguage::deserialize_primary"
@@ -31,6 +33,7 @@ impl Default for Config {
             version: 3,
             model: String::new(),
             base_url: String::new(),
+            choices: Default::default(),
             primary_language: languages.primary,
             secondary_language: languages.secondary,
         }
@@ -134,6 +137,9 @@ impl Store {
             config.secondary_language = config.primary_language.other_default();
         }
         config.version = 3;
+        if crate::guidance::validate(&config.choices).is_err() {
+            config.choices.clear();
+        }
         if config.base_url.is_empty() && config.model.is_empty() {
             return config;
         }
@@ -178,10 +184,13 @@ impl Store {
         model: &str,
         key: &str,
         languages: LanguagePair,
+        choices: crate::guidance::Choices,
     ) -> Result<Config, String> {
         languages.validate()?;
+        crate::guidance::validate(&choices)?;
         if address.trim().is_empty() && model.trim().is_empty() && key.trim().is_empty() {
             let config = Config {
+                choices,
                 primary_language: languages.primary,
                 secondary_language: languages.secondary,
                 ..Config::default()
@@ -209,6 +218,7 @@ impl Store {
         let config = Config {
             version: 3,
             model,
+            choices,
             base_url,
             primary_language: languages.primary,
             secondary_language: languages.secondary,
@@ -440,12 +450,14 @@ mod tests {
         let s = isolated_test_store();
         let original_pair =
             LanguagePair::new(TargetLanguage::Japanese, TargetLanguage::English).unwrap();
+        let choices = crate::guidance::Choices::from([("politeness".into(), "formal".into())]);
         let original = s
             .save_config(
                 "https://one.example/v1",
                 "model:1",
                 "fake-test-key",
                 original_pair,
+                choices.clone(),
             )
             .unwrap();
         let key_path = s.key_path(&original.base_url);
@@ -455,6 +467,7 @@ mod tests {
         assert_eq!(next.base_url, original.base_url);
         assert_eq!(next.model, original.model);
         assert_eq!(s.config().languages(), next_pair);
+        assert_eq!(s.config().choices, choices);
         assert_eq!(fs::read(&key_path).unwrap(), encrypted);
         assert_eq!(
             s.credential(&original.base_url, "").unwrap(),
@@ -467,8 +480,14 @@ mod tests {
         };
         assert!(s.save_language_pair(&next, invalid).is_err());
         assert!(
-            s.save_config(&next.base_url, &next.model, "different-fake-key", invalid)
-                .is_err()
+            s.save_config(
+                &next.base_url,
+                &next.model,
+                "different-fake-key",
+                invalid,
+                Default::default()
+            )
+            .is_err()
         );
         assert_eq!(fs::read(s.root.join("settings.json")).unwrap(), before);
         assert_eq!(fs::read(key_path).unwrap(), encrypted);
@@ -492,8 +511,14 @@ mod tests {
         assert_eq!(loaded.base_url, "https://one.example/v1/");
         assert_eq!(loaded.model, "legacy-model");
         let pair = LanguagePair::new(TargetLanguage::Japanese, TargetLanguage::English).unwrap();
-        s.save_config(&loaded.base_url, &loaded.model, "", pair)
-            .unwrap();
+        s.save_config(
+            &loaded.base_url,
+            &loaded.model,
+            "",
+            pair,
+            Default::default(),
+        )
+        .unwrap();
         assert_eq!(s.config().languages(), pair);
         let raw: serde_json::Value =
             serde_json::from_slice(&fs::read(s.root.join("settings.json")).unwrap()).unwrap();
@@ -525,7 +550,7 @@ mod tests {
         }
         let pair =
             LanguagePair::new(TargetLanguage::English, TargetLanguage::TraditionalChinese).unwrap();
-        s.save_config("", "", "", pair).unwrap();
+        s.save_config("", "", "", pair, Default::default()).unwrap();
         assert_eq!(s.config().languages(), pair);
         fs::remove_dir_all(s.root).unwrap();
     }
@@ -577,6 +602,7 @@ mod tests {
             "model:1",
             "fake-test-key",
             LanguagePair::new(TargetLanguage::Japanese, TargetLanguage::English).unwrap(),
+            Default::default(),
         )
         .unwrap();
         assert_eq!(
@@ -606,6 +632,7 @@ mod tests {
             "legacy-model",
             "",
             LanguagePair::new(TargetLanguage::Japanese, TargetLanguage::English).unwrap(),
+            Default::default(),
         )
         .unwrap();
         assert_eq!(s.config().version, 3);

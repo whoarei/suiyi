@@ -1,6 +1,6 @@
 [package]
 name = "suiyi"
-version = "1.1.0"
+version = "1.2.0"
 description = "Translate selected text in place"
 edition = "2024"
 rust-version = "1.90"

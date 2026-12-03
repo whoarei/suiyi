@@ -2,6 +2,7 @@
 mod api;
 mod app;
 mod ffi;
+mod guidance;
 mod i18n;
 mod language;
 mod logging;

@@ -24,6 +24,8 @@ public final class TranslationActivity extends Activity {
     private EditText result;
     private LinearLayout output;
     private Button translate;
+    private Button notes;
+    private TranslationGuidance guidance = TranslationGuidance.EMPTY;
     private Button paste;
     private Button sample;
     private ImageButton clear;
@@ -69,6 +71,13 @@ public final class TranslationActivity extends Activity {
         });
         inputActions.addView(translate);
         page.body().addView(inputActions);
+        notes = NativeUi.button(this, R.string.this_translation, false, view ->
+                GuidanceDialog.show(this, settings, guidance, true, next -> {
+                    guidance = next;
+                    refreshActions();
+                    if (TranslationClient.hasText(source.getText().toString())) translate(false);
+                }));
+        page.body().addView(notes);
 
         status = NativeUi.text(this, 14, true);
         status.setPaddingRelative(0, NativeUi.dp(this, 8), 0, NativeUi.dp(this, 4));
@@ -95,6 +104,7 @@ public final class TranslationActivity extends Activity {
         page.body().addView(output);
 
         source.addTextChangedListener(watch(() -> {
+            if (source.length() == 0) guidance = TranslationGuidance.EMPTY;
             request.cancel();
             clearResult();
             setStatus(source.length() > TranslationClient.MAX_SOURCE ? R.string.source_too_long : 0);
@@ -104,6 +114,7 @@ public final class TranslationActivity extends Activity {
         Draft retained = (Draft) getLastNonConfigurationInstance();
         if (retained != null) {
             source.setText(retained.source);
+            guidance = retained.guidance;
             if (retained.revision == settings.revision && retained.resultVisible) {
                 output.setVisibility(View.VISIBLE);
                 result.setText(retained.result);
@@ -124,7 +135,7 @@ public final class TranslationActivity extends Activity {
     @Override
     public Object onRetainNonConfigurationInstance() {
         return new Draft(source.getText().toString(), result.getText().toString(),
-                output.getVisibility() == View.VISIBLE, settings.revision);
+                output.getVisibility() == View.VISIBLE, settings.revision, guidance);
     }
 
     @Override
@@ -167,8 +178,9 @@ public final class TranslationActivity extends Activity {
         clearResult();
         setStatus(R.string.translating);
         TranslationSettings snapshot = settings;
-        request.start(() -> demoSample ? TranslationClient.translateDemo(input)
-                        : TranslationClient.translate(this, snapshot, input), translation -> {
+        TranslationGuidance current = guidance;
+        request.start(() -> demoSample ? current.resolve(snapshot.defaults).format(input, TranslationClient.translateDemo(input))
+                        : TranslationClient.translate(this, snapshot, input, current), translation -> {
                     result.setText(translation);
                     output.setVisibility(View.VISIBLE);
                     setStatus(0);
@@ -198,6 +210,7 @@ public final class TranslationActivity extends Activity {
         if (!Intent.ACTION_SEND.equals(intent.getAction()) || !"text/plain".equals(intent.getType())) {
             return;
         }
+        guidance = TranslationGuidance.EMPTY;
         CharSequence value = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
         if (value == null || value.length() > TranslationClient.MAX_SOURCE
                 || !TranslationClient.hasText(value.toString())) {
@@ -214,6 +227,7 @@ public final class TranslationActivity extends Activity {
     }
 
     private void refreshActions() {
+        notes.setText(guidance.active() ? R.string.this_translation_active : R.string.this_translation);
         int length = source.length();
         boolean busy = request.running();
         paste.setVisibility(length == 0 ? View.VISIBLE : View.GONE);
@@ -251,5 +265,5 @@ public final class TranslationActivity extends Activity {
         };
     }
 
-    private record Draft(String source, String result, boolean resultVisible, int revision) {}
+    private record Draft(String source, String result, boolean resultVisible, int revision, TranslationGuidance guidance) {}
 }

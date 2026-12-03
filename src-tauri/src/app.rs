@@ -1,5 +1,6 @@
 use crate::{
     api::{self, Provider},
+    guidance::{Choices, Guidance},
     i18n,
     language::{LANGUAGES, LanguagePair, TargetLanguage},
     native::{self, Capture, HotkeyWorker, Inspection, Receipt, Target},
@@ -73,6 +74,7 @@ pub struct Runtime {
     store: Store,
     config: Mutex<Config>,
     prefs: Mutex<Preferences>,
+    note_history: Mutex<Vec<String>>,
     hotkey: Mutex<Option<HotkeyWorker>>,
     client: reqwest::Client,
     target: Arc<Mutex<Option<Target>>>,
@@ -116,10 +118,11 @@ fn config_changed(app: &AppHandle, state: &Runtime) {
         cache.values.clear();
         cache.order.clear();
     }
-    let languages = state.config.lock().unwrap().languages();
+    let config = state.config.lock().unwrap().clone();
+    let languages = config.languages();
     let _ = app.emit(
         "config-changed",
-        json!({"primaryLanguage": languages.primary, "secondaryLanguage": languages.secondary}),
+        json!({"primaryLanguage": languages.primary, "secondaryLanguage": languages.secondary, "choices": config.choices}),
     );
 }
 fn provider(state: &Runtime, address: &str, model: &str, key: &str) -> Result<Provider, String> {
@@ -130,11 +133,13 @@ fn provider(state: &Runtime, address: &str, model: &str, key: &str) -> Result<Pr
         &state.store.credential(address, key)?,
     )
 }
-fn active_provider(state: &Runtime) -> Result<Provider, String> {
+fn active_provider(state: &Runtime, guidance: Guidance) -> Result<Provider, String> {
     let config = state.config.lock().unwrap().clone();
-    provider(state, &config.base_url, &config.model, "")
-        .map(|provider| provider.with_languages(config.languages()))
-        .map_err(|_| "请先从托盘设置翻译接口和模型。".into())
+    let mut provider = provider(state, &config.base_url, &config.model, "")
+        .map_err(|_| "请先从托盘设置翻译接口和模型。".to_string())?
+        .with_languages(config.languages());
+    provider.guidance = guidance.resolve(&config.choices)?;
+    Ok(provider)
 }
 fn refresh_theme(app: &AppHandle) {
     let a = app.clone();
@@ -294,7 +299,7 @@ fn trigger(app: &AppHandle) {
                 ShortcutAction::Replace(target, text) => {
                     *state.target.lock().unwrap() = Some(target.clone());
                     let result = async {
-                        let provider = active_provider(&state)?;
+                        let provider = active_provider(&state, Guidance::default())?;
                         let translation = provider
                             .translate(&text, &cancel)
                             .await
@@ -363,6 +368,28 @@ fn trigger(app: &AppHandle) {
     });
 }
 #[tauri::command]
+fn remember_note(
+    window: WebviewWindow,
+    state: State<Runtime>,
+    note: String,
+) -> Result<Vec<String>, String> {
+    role(&window, &["main"])?;
+    let note = note.trim();
+    if note.is_empty() || crate::store::utf16_len(note) > 500 {
+        return Err("补充说明最多可输入 500 个字符。".into());
+    }
+    let mut history = state.note_history.lock().unwrap();
+    let next = crate::guidance::recent_notes(&history, note);
+    if *history != next {
+        state
+            .store
+            .atomic("recent-notes.json", &serde_json::to_vec(&next).unwrap())?;
+        *history = next;
+    }
+    Ok(history.clone())
+}
+
+#[tauri::command]
 fn boot(window: WebviewWindow, state: State<Runtime>) -> Result<Value, String> {
     role(&window, &["main", "settings", "menu", "notice", "update"])?;
     let config = state.config.lock().unwrap().clone();
@@ -373,7 +400,7 @@ fn boot(window: WebviewWindow, state: State<Runtime>) -> Result<Value, String> {
             .credential(&config.base_url, "")
             .is_ok_and(|k| !k.is_empty());
     Ok(
-        json!({"version":env!("SUIYI_VERSION"),"locale":i18n::locale(),"messages":i18n::messages(),"languages":LANGUAGES,"preferences":p,"colors":theme::colors(&state.prefs.lock().unwrap().theme,theme::dark()),"palettes":theme::PALETTES,"config":{"address":config.base_url,"model":config.model,"hasKey":has_key,"primaryLanguage":config.primary_language,"secondaryLanguage":config.secondary_language},"context":if window.label()=="main"{serde_json::to_value(&*state.context.lock().unwrap()).unwrap()}else{Value::Null}}),
+        json!({"version":env!("SUIYI_VERSION"),"locale":i18n::locale(),"messages":i18n::messages(),"languages":LANGUAGES,"optionGroups":&*crate::guidance::GROUPS,"noteHistory":if window.label()=="main"{state.note_history.lock().unwrap().clone()}else{Vec::new()},"preferences":p,"colors":theme::colors(&state.prefs.lock().unwrap().theme,theme::dark()),"palettes":theme::PALETTES,"config":{"address":config.base_url,"model":config.model,"hasKey":has_key,"primaryLanguage":config.primary_language,"secondaryLanguage":config.secondary_language,"choices":config.choices},"context":if window.label()=="main"{serde_json::to_value(&*state.context.lock().unwrap()).unwrap()}else{Value::Null}}),
     )
 }
 #[tauri::command]
@@ -457,10 +484,12 @@ async fn translate(
     state: State<'_, Runtime>,
     text: String,
     serial: u64,
+    guidance: Option<Guidance>,
 ) -> Result<String, String> {
     role(&window, &["main"])?;
-    let provider = active_provider(&state)?;
-    let cache_key = provider.languages.cache_key(&text);
+    let provider = active_provider(&state, guidance.unwrap_or_default())?;
+    let cache_key =
+        serde_json::to_string(&(provider.languages.cache_key(&text), &provider.guidance)).unwrap();
     cancel_normal(&state, true);
     let generation = state.generation.load(Ordering::SeqCst);
     state.normal_serial.store(serial, Ordering::SeqCst);
@@ -592,6 +621,8 @@ pub struct SettingsInput {
     quick_mode: bool,
     primary_language: TargetLanguage,
     secondary_language: TargetLanguage,
+    #[serde(default)]
+    choices: Choices,
 }
 #[tauri::command]
 fn save_settings(
@@ -615,17 +646,19 @@ fn save_settings(
         prefs.hotkey = input.hotkey;
         prefs.quick_mode = input.quick_mode;
         state.store.save_preferences(&prefs)?;
-        let config =
-            match state
-                .store
-                .save_config(&input.address, &input.model, &input.key, languages)
-            {
-                Ok(config) => config,
-                Err(error) => {
-                    let _ = state.store.save_preferences(&old);
-                    return Err(error);
-                }
-            };
+        let config = match state.store.save_config(
+            &input.address,
+            &input.model,
+            &input.key,
+            languages,
+            input.choices,
+        ) {
+            Ok(config) => config,
+            Err(error) => {
+                let _ = state.store.save_preferences(&old);
+                return Err(error);
+            }
+        };
         *state.config.lock().unwrap() = config;
         *state.prefs.lock().unwrap() = prefs;
         Ok(())
@@ -941,6 +974,12 @@ pub fn run() {
     let config = store.config();
     let runtime = Runtime {
         store: store.clone(),
+        note_history: Mutex::new(
+            std::fs::read(store.root.join("recent-notes.json"))
+                .ok()
+                .and_then(|v| serde_json::from_slice(&v).ok())
+                .unwrap_or_default(),
+        ),
         prefs: Mutex::new(prefs.clone()),
         config: Mutex::new(config),
         hotkey: Mutex::new(None),
@@ -982,6 +1021,7 @@ pub fn run() {
             copy_screenshot_text,
             translate,
             cancel_translation,
+            remember_note,
             output,
             save_settings,
             set_language_pair,

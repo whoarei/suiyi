@@ -25,7 +25,7 @@ HTML、CSS 和 JavaScript 随程序打包。前端通过 Tauri IPC 请求翻译�
 
 用户修改原文后，`TranslationSession` 立即清除旧译文并取消上一次请求。输入法组词期间暂停翻译，提交后防抖 450 毫秒。Rust 调度器使普通网络请求的启动间隔至少为 500 毫秒。收到 429 时按 `Retry-After` 延后后续请求，缺省为 5 秒。[界面状态](../../ui/controller.js) · [调度器](../../src-tauri/src/scheduler.rs)
 
-前端用 `serial` 标记当前输入，后端用 `generation` 作废旧任务。只有当前请求进入 `ready` 或 `edited` 状态且译文非空时，才允许输出。缓存仅在内存中保留最多 128 条结果，10 分钟过期。语言组合和原文参与匹配，工作区版本还纳入生效的翻译偏好与补充说明。保存服务配置或切换语言组合会清空缓存。[请求与输出校验](../../src-tauri/src/app.rs)
+前端用 `serial` 标记当前输入，后端用 `generation` 作废旧任务。只有当前请求进入 `ready` 或 `edited` 状态且译文非空时，才允许输出。缓存仅在内存中保留最多 128 条结果，10 分钟过期。缓存按语言组合、原文、生效的翻译偏好与补充说明匹配。保存服务配置或切换语言组合会清空缓存。[请求与输出校验](../../src-tauri/src/app.rs)
 
 ### 回填时如何确认仍是原选区
 
@@ -50,7 +50,7 @@ HTML、CSS 和 JavaScript 随程序打包。前端通过 Tauri IPC 请求翻译�
 | 接口、模型、语言组合 | `%LOCALAPPDATA%\TranslationFloat\settings.json`。版本 3 保存 `PrimaryLanguage` 和 `SecondaryLanguage`，读取旧配置时以旧目标语言补入组合。 |
 | API Key | 同目录下按归一化地址的 SHA-256 命名的 `api-<摘要>.key`，使用 Windows DPAPI 当前用户范围加密。同地址留空会复用已存凭据。旧 `deepseek.key` 与环境变量回退限于旧 DeepSeek 地址。 |
 | 快捷键、快速模式、配色及开机启动 | `HKCU\Software\Suiyi` 保存偏好。开启登录启动时写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `Suiyi` 值。 |
-| 草稿、翻译缓存与诊断 | 原文和译文留在内存。本地 `m0.log` 记录操作阶段和结果，超过 256 KiB 时轮换。工作区新增的最近补充说明单独存入 `recent-notes.json`。 |
+| 草稿、翻译缓存与诊断 | 原文和译文留在内存。本地 `m0.log` 记录操作阶段和结果，超过 256 KiB 时轮换。最近使用的补充说明单独存入 `recent-notes.json`。 |
 
 托盘可以独立保存语言组合，设置页同步两项语言并保留尚未保存的接口草稿。单改语言组合会取消使用旧组合的请求，沿用原有凭据。[配置与迁移](../../src-tauri/src/store.rs) · [语言组合](../../src-tauri/src/language.rs) · [日志](../../src-tauri/src/logging.rs)
 

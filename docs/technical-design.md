@@ -4,7 +4,7 @@
 
 [Windows 客户端设计](design/windows.md) · [Android 客户端设计](design/android.md) · [文档目录](README.md)
 
-本文于 2026 年 12 月 3 日对照仓库代码整理，以 v1.1.0 标签为发布基线。翻译偏好、补充说明和 Windows 更新安装时机的改动标为工作区设计。[v1.1.0 版本说明](releases/v1.1.0.md)
+本文于 2026 年 12 月 3 日对照仓库代码整理，以 v1.2.0 标签为发布基线。Windows 更新安装时机的改动标为工作区设计。[v1.2.0 版本说明](releases/v1.2.0.md)
 
 ## 从选区到译文
 
@@ -39,14 +39,14 @@ flowchart LR
 | 模型发现 | `GET models` 读取 `data[].id`，按 `has_more` 和 `last_id` 分页、去重。每页最多 2 MiB，每次最多 20 页、5000 个模型。查询失败仍可手填模型。 |
 | 连接测试 | 用主要语言的单行样例和常用外语的多行样例实际调用翻译，检查两个方向的请求能完成，并验证空行结构。 |
 
-### 翻译偏好与补充说明（工作区）
+### 翻译偏好与补充说明
 
 两端从 `shared/translation-options.json` 读取翻译方式、表达风格、礼貌程度、英语用法和输出形式。Windows 将 JSON 编入 Rust 程序，Android 通过 Gradle 打包为应用资源。设置保存默认项，本次选择覆盖相应默认项。补充说明最多 500 个 UTF-16 代码单元，可指定用词和语气。翻译方向与多行响应结构仍按协议处理。选择双语对照时，客户端在校验译文后，将原文、空行和译文拼接。[Windows 翻译客户端](../src-tauri/src/api.rs) · [Android 翻译客户端](../android/app/src/main/java/top/mossmoss/suiyi/TranslationClient.java)
 
 ## 数据边界
 
-- **翻译服务**接收当前翻译所需的原文、模型、提示词和对应地址的凭据。在工作区版本中，已应用的补充说明也随请求发送。Windows 的截图像素在本机识别。选择“截图取字”可全程在本地完成。
-- **本地存储**保存配置与加密凭据。Windows 使用当前用户范围的 DPAPI，Android 使用 Keystore 持有的 AES 密钥。草稿和译文没有持久历史。工作区版本另在本地保留最近使用的补充说明，最多 20 条。[Windows 存储设计](design/windows.md#配置与凭据) · [Android 存储设计](design/android.md#服务配置与凭据)
+- **翻译服务**接收当前翻译所需的原文、模型、提示词和对应地址的凭据。本次已应用的补充说明也随请求发送。Windows 的截图像素在本机识别。选择“截图取字”可全程在本地完成。
+- **本地存储**保存配置与加密凭据。Windows 使用当前用户范围的 DPAPI，Android 使用 Keystore 持有的 AES 密钥。草稿和译文没有持久历史。应用在本地保留最近使用的补充说明，最多 20 条。[Windows 存储设计](design/windows.md#配置与凭据) · [Android 存储设计](design/android.md#服务配置与凭据)
 - **剪贴板与宿主**由平台控制。Windows 原生选区读取可能先将选中文字写入剪贴板，回填时会写入译文。Android 划词替换通过 Intent 返回结果，用户选择复制时才将译文写入剪贴板。
 - **更新服务**访问仓库的正式 GitHub Release，使用独立的下载地址和附件校验流程。更新请求不携带翻译 Key。[Windows 更新](design/windows.md#安装更新与验证) · [Android 更新](design/android.md#apk-更新与测试)
 

@@ -10,7 +10,6 @@ import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.InputDevice;
-import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.ViewConfiguration;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -130,6 +129,30 @@ public final class ProcessTextTest {
     }
 
     @Test
+    public void appliedNoteCanBeReusedOnANewSharedDraft() {
+        configureDemo(false);
+        Intent share = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Hello");
+        openMain(share);
+        click(label("this_translation"));
+        AccessibilityNodeInfo field = waitFor(label("note_example"));
+        assertNotNull(field);
+        String note = "ticket = support case";
+        setText(field, note);
+        click(label("apply_options"));
+        assertNotNull(waitFor("你好"));
+        assertNotNull(waitFor(label("this_translation_active")));
+
+        openMain(share);
+        click(label("this_translation"));
+        assertNotNull(waitFor(label("note_example")));
+        clickWithScroll(label("recent_notes"));
+        click(note);
+        assertNotNull(waitFor(note));
+        click(label("apply_options"));
+        assertNotNull(waitFor("你好"));
+    }
+
+    @Test
     public void apiSuccessFailureAndLateResponse() {
         String endpoint = InstrumentationRegistry.getArguments().getString("fixtureEndpoint");
         Assume.assumeTrue("Set fixtureEndpoint to use the local translation fixture", endpoint != null);
@@ -231,7 +254,7 @@ public final class ProcessTextTest {
     }
 
     private void pressBack() {
-        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+        assertTrue(ui.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK));
     }
 
     private static void collectTextFields(AccessibilityNodeInfo node,
@@ -418,7 +441,9 @@ public final class ProcessTextTest {
             return null;
         }
         if (node.isVisibleToUser() && (label.contentEquals(String.valueOf(node.getText()))
-                || label.contentEquals(String.valueOf(node.getContentDescription())))) {
+                || label.contentEquals(String.valueOf(node.getContentDescription()))
+                || "android.widget.Button".contentEquals(node.getClassName()) && label.equalsIgnoreCase(String.valueOf(node.getText()))
+                || node.isCheckable() && String.valueOf(node.getText()).startsWith(label + " "))) {
             return node;
         }
         for (int index = 0; index < node.getChildCount(); index++) {

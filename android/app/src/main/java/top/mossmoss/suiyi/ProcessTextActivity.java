@@ -32,6 +32,7 @@ public final class ProcessTextActivity extends Activity {
     private boolean hadFocus;
     private String source;
     private String pendingQuick;
+    private TranslationGuidance guidance = TranslationGuidance.EMPTY;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -115,6 +116,15 @@ public final class ProcessTextActivity extends Activity {
         replace.setVisibility(View.GONE);
         actions.addView(replace);
         layout.addView(actions);
+        if (!quick && source.length() <= TranslationClient.MAX_SOURCE && TranslationClient.hasText(source)) {
+            Button notes = NativeUi.button(this, R.string.this_translation, false, null);
+            notes.setOnClickListener(view -> GuidanceDialog.show(this, settings, guidance, true, next -> {
+                guidance = next;
+                notes.setText(next.active() ? R.string.this_translation_active : R.string.this_translation);
+                translate();
+            }));
+            layout.addView(notes);
+        }
         layout.requestFocus();
     }
 
@@ -151,8 +161,13 @@ public final class ProcessTextActivity extends Activity {
         actions.setVisibility(View.GONE);
         retry.setVisibility(View.GONE);
         NativeUi.setIconLabel(cancel, R.string.cancel);
+        status.setVisibility(View.VISIBLE);
+        result.setVisibility(View.GONE);
+        copy.setVisibility(View.GONE);
+        replace.setVisibility(View.GONE);
         status.setText(R.string.translating);
-        request.start(() -> TranslationClient.translate(this, settings, source), output -> {
+        TranslationGuidance current = guidance;
+        request.start(() -> TranslationClient.translate(this, settings, source, current), output -> {
             if (isFinishing()) {
                 return;
             }

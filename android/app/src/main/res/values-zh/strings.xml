@@ -9,7 +9,7 @@
     <string name="api_model">模型</string>
     <string name="api_key">API Key（选填）</string>
     <string name="clear_key">清除已保存的 Key</string>
-    <string name="api_note">翻译时，仅将本次原文发往所配置的地址。Key 加密保存在此设备。</string>
+    <string name="api_note">翻译时，本次原文、表达偏好和选用的补充说明会发往所配置的地址。Key 加密保存在此设备。</string>
     <string name="save">保存</string>
     <string name="saved">已保存</string>
     <string name="save_failed">无法保存设置。</string>
@@ -101,4 +101,12 @@
     <string name="update_install_failed">无法打开系统安装界面。</string>
     <string name="update_install_rejected">系统未能安装更新，请重试。</string>
     <string name="demo_pair">简体中文 ⇄ 英语 · 演示</string>
+    <string name="default_options">默认翻译偏好</string>
+    <string name="this_translation">本次补充</string>
+    <string name="this_translation_active">本次补充（已应用）</string>
+    <string name="translation_note">补充说明</string>
+    <string name="note_example">例如：这里的 ticket 指工单</string>
+    <string name="apply_options">应用</string>
+    <string name="recent_notes">最近使用的说明</string>
+    <string name="use_default">沿用设置（%1$s）</string>
 </resources>
