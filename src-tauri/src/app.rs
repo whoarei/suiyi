@@ -86,6 +86,7 @@ pub struct Runtime {
     generation: AtomicU64,
     normal_serial: AtomicU64,
     ready: AtomicBool,
+    screenshot: Mutex<Option<(u64, image::GrayImage)>>,
     cache: Mutex<Cache>,
     schedule: tokio::sync::Mutex<Instant>,
     cooldown: Mutex<Instant>,
@@ -375,6 +376,71 @@ fn boot(window: WebviewWindow, state: State<Runtime>) -> Result<Value, String> {
         json!({"version":env!("SUIYI_VERSION"),"locale":i18n::locale(),"messages":i18n::messages(),"languages":LANGUAGES,"preferences":p,"colors":theme::colors(&state.prefs.lock().unwrap().theme,theme::dark()),"palettes":theme::PALETTES,"config":{"address":config.base_url,"model":config.model,"hasKey":has_key,"primaryLanguage":config.primary_language,"secondaryLanguage":config.secondary_language},"context":if window.label()=="main"{serde_json::to_value(&*state.context.lock().unwrap()).unwrap()}else{Value::Null}}),
     )
 }
+#[tauri::command]
+async fn capture_screenshot(
+    window: WebviewWindow,
+    state: State<'_, Runtime>,
+    id: u64,
+) -> Result<tauri::ipc::Response, String> {
+    role(&window, &["main"])?;
+    if state.busy.swap(true, Ordering::SeqCst) {
+        return Err("正在处理，请稍候。".into());
+    }
+    let captured = async {
+        window.hide().map_err(|_| "无法截取屏幕，请重试。")?;
+        tauri::async_runtime::spawn_blocking(crate::screenshot::capture)
+            .await
+            .map_err(|_| "无法截取屏幕，请重试。")?
+    }
+    .await;
+    let _ = window.show();
+    let _ = window.set_focus();
+    state.busy.store(false, Ordering::SeqCst);
+    let Some(image) = captured? else {
+        return Ok(tauri::ipc::Response::new(Vec::new()));
+    };
+    *state.target.lock().unwrap() = None;
+    *state.context.lock().unwrap() = OpenContext::default();
+    *state.screenshot.lock().unwrap() = Some((id, image.grayscale));
+    Ok(tauri::ipc::Response::new(image.png))
+}
+
+#[tauri::command]
+async fn recognize_screenshot(
+    window: WebviewWindow,
+    state: State<'_, Runtime>,
+    id: u64,
+) -> Result<String, String> {
+    role(&window, &["main"])?;
+    let (_, image) = state
+        .screenshot
+        .lock()
+        .unwrap()
+        .take_if(|(capture_id, _)| *capture_id == id)
+        .ok_or("截图已失效，请重新截图。")?;
+    let pair = state.config.lock().unwrap().languages();
+    tauri::async_runtime::spawn_blocking(move || crate::screenshot::recognize(image, pair))
+        .await
+        .map_err(|_| "文字识别失败，请重新截图。")?
+}
+
+#[tauri::command]
+async fn copy_screenshot_text(window: WebviewWindow, text: String) -> Result<Receipt, String> {
+    role(&window, &["main"])?;
+    if text.trim().is_empty() {
+        return Err("没有可复制的文字。".into());
+    }
+    let owner = window.hwnd().map_err(|_| "复制失败。")?.0 as isize;
+    tauri::async_runtime::spawn_blocking(move || {
+        native::write_clipboard(&text, owner, &CancellationToken::new()).map(|_| Receipt {
+            outcome: "copied".into(),
+            message: "已复制".into(),
+        })
+    })
+    .await
+    .map_err(|_| "复制失败。")?
+}
+
 #[tauri::command]
 fn cancel_translation(
     window: WebviewWindow,
@@ -890,6 +956,7 @@ pub fn run() {
         generation: AtomicU64::new(0),
         normal_serial: AtomicU64::new(0),
         ready: AtomicBool::new(false),
+        screenshot: Mutex::new(None),
         cache: Mutex::new(Cache {
             values: HashMap::new(),
             order: VecDeque::new(),
@@ -910,6 +977,9 @@ pub fn run() {
         .manage(runtime)
         .invoke_handler(tauri::generate_handler![
             boot,
+            capture_screenshot,
+            recognize_screenshot,
+            copy_screenshot_text,
             translate,
             cancel_translation,
             output,

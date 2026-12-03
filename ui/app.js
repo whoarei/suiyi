@@ -1,6 +1,7 @@
 import { TranslationSession, hotkeyFromEvent, displayHotkey } from './controller.js';
 import { createTranslator, localizeElement } from './i18n.js';
 import { changeLanguagePair, formatLanguagePair } from './languages.js';
+import { translateScreenshot } from './screenshot.js';
 let t = (source) => source;
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -67,7 +68,12 @@ if (view === 'main') {
   root.innerHTML = `
     <section id="popup" class="panel popup" tabindex="-1" aria-label="翻译浮窗">
       <header class="header">
+        ${icon('back', '返回文字输入', 'text-mode')}
         <span id="translation-languages" class="direction"></span>
+        <div class="capture-tools">
+          <button id="screen-translate" type="button">截图翻译</button>
+          <button id="screen-extract" type="button">截图取字</button>
+        </div>
         ${icon('close', '收起', 'close')}
       </header>
       <div class="body">
@@ -77,7 +83,13 @@ if (view === 'main') {
             <textarea id="source" class="popup-text" rows="1" dir="auto" maxlength="2000" placeholder="输入文字…" aria-label="原文"></textarea>
           </div>
           <div id="result-section" class="popup-translation" hidden>
+            <label id="image-result-label" for="result" hidden></label>
             <textarea id="result" class="popup-text" rows="1" dir="auto" maxlength="8000" placeholder="译文" aria-label="译文" readonly></textarea>
+          </div>
+          <div id="image-section" hidden>
+            <div class="image-viewport"><button type="button" id="image-zoom" title="切换原始大小" aria-pressed="false"><img id="source-image" alt="截图原图"></button></div>
+            <div id="image-transcript" dir="auto" hidden></div>
+            <button id="retake" type="button" class="text-action">重截</button>
           </div>
         </div>
         <div id="toolbar" class="toolbar" hidden>
@@ -86,14 +98,17 @@ if (view === 'main') {
           </button>
           <span id="target" class="target" hidden></span>
           <div class="popup-actions">
+            <button id="translate-extracted" type="button" class="text-action" hidden>翻译</button>
             <button id="copy" type="button" class="icon" title="复制译文" aria-label="复制译文" disabled>
               <svg viewBox="0 0 24 24" aria-hidden="true"><g class="copy-mark">${paths.copy}</g><g class="copy-check">${paths.check}</g></svg>
+              <span id="copy-full-label" hidden>复制全文</span>
             </button>
             <button id="primary" type="button" class="primary" title="Ctrl+Enter" aria-keyshortcuts="Control+Enter" hidden disabled>填入</button>
           </div>
         </div>
         <div id="popup-feedback" class="popup-feedback" hidden>
           <p id="status" class="status"></p><button id="retry" type="button" class="secondary" hidden>重试</button>
+          <button id="capture-fallback" type="button" class="text-action" hidden>截图翻译</button>
         </div>
         <span id="copy-announcement" class="popup-announcement" role="status"></span>
       </div>
@@ -103,34 +118,66 @@ if (view === 'main') {
   let context = bootData.context || {};
   let selectionDraft = false, preview = false, sourceExpanded = false;
   let busy = false, resultComposing = false, copyTimer, focusTimer;
-  const session = new TranslationSession(invoke, (s) => {
+  let shot = null, captureId = 0, selecting = false, failedSelection = false;
+  function sessionInvoke(command, args) {
+    if (command === 'translate' && shot?.mode === 'translate') {
+      return translateScreenshot(args.text, text => invoke(command, { ...args, text }),
+        () => args.serial === session.serial && !session.suspended);
+    }
+    return invoke(command, args);
+  }
+  const session = new TranslationSession(sessionInvoke, (s) => {
     const hasSource = Boolean(s.source.trim());
     const error = s.phase === 'error';
+    const extracting = shot?.mode === 'extract';
+    if (shot?.collapseOnReady && s.phase === 'ready') {
+      shot.expanded = shot.collapseOnReady = false;
+    }
+    const expanded = shot ? shot.expanded : sourceExpanded;
+    const resultText = extracting ? shot.text : s.result;
+    const resultLabel = extracting ? '识别结果' : '译文';
+    const canOutput = extracting ? !!shot.text.trim() : s.canOutput;
+    popup.toggleAttribute('data-image', !!shot);
+    $('text-mode').hidden = !shot;
     popup.toggleAttribute('data-preview', preview);
     popup.toggleAttribute('data-copy-only', !context.hasTarget);
     $('translation-languages').hidden = preview;
     $('source-languages').hidden = !preview;
-    $('source-section').hidden = preview && !sourceExpanded && hasSource;
-    $('source-toggle').hidden = !preview;
-    $('source-toggle').setAttribute('aria-expanded', String(sourceExpanded));
-    $('source-toggle-label').textContent = t(sourceExpanded ? '收起原文' : '查看原文');
-    $('result-section').hidden = !hasSource;
-    $('toolbar').hidden = !hasSource;
-    if (!resultComposing && result.value !== s.result) result.value = s.result;
-    result.readOnly = !['ready', 'edited'].includes(s.phase) || busy;
-    result.placeholder = t(({ waiting: '等待翻译…', translating: '翻译中…', composing: '选词中…', error: '翻译未完成' })[s.phase] || '译文');
-    primary.disabled = copyButton.disabled = !s.canOutput || resultComposing || busy;
+    $('source-section').hidden = !!shot || (preview && !sourceExpanded && hasSource);
+    $('source-toggle').hidden = !preview && !shot;
+    $('source-toggle').setAttribute('aria-controls', shot ? 'image-section' : 'source-section');
+    $('source-toggle').setAttribute('aria-expanded', String(expanded));
+    $('source-toggle-label').textContent = t(shot ? (expanded ? '收起原图' : '查看原图') : (expanded ? '收起原文' : '查看原文'));
+    $('image-section').hidden = !shot || !expanded;
+    $('image-transcript').hidden = !shot?.text || extracting;
+    $('image-transcript').textContent = !extracting && shot ? shot.text : '';
+    $('image-result-label').hidden = !shot;
+    $('image-result-label').textContent = t(resultLabel);
+    $('translate-extracted').hidden = !extracting || !shot.text.trim();
+    $('translate-extracted').disabled = resultComposing || busy;
+    $('copy-full-label').hidden = !shot;
+    $('result-section').hidden = shot ? shot.reading || !!shot.error : !hasSource;
+    $('toolbar').hidden = !hasSource && !shot;
+    if (!resultComposing && result.value !== resultText) result.value = resultText;
+    if (shot) result.removeAttribute('maxlength'); else result.maxLength = 8000;
+    result.readOnly = (!extracting && !['ready', 'edited'].includes(s.phase)) || busy;
+    result.setAttribute('aria-label', t(resultLabel));
+    result.placeholder = t(({ waiting: '等待翻译…', translating: '翻译中…', composing: '选词中…', error: '翻译未完成' })[s.phase] || resultLabel);
+    primary.disabled = copyButton.disabled = !canOutput || resultComposing || busy;
     primary.hidden = !context.hasTarget;
     primary.textContent = t(busy ? '…' : selectionDraft ? '替换' : '填入');
     if (context.hasTarget) copyButton.removeAttribute('aria-keyshortcuts');
     else copyButton.setAttribute('aria-keyshortcuts', 'Control+Enter');
-    copyButton.title = t('复制译文') + (context.hasTarget ? '' : ' · Ctrl+Enter');
+    copyButton.setAttribute('aria-label', t(shot ? '复制全文' : '复制译文'));
+    copyButton.title = t(shot ? '复制全文' : '复制译文') + (context.hasTarget ? '' : ' · Ctrl+Enter');
     $('target').hidden = !context.hasTarget || !context.targetName;
     $('target').textContent = context.hasTarget ? t(context.targetName || '') : '';
     $('target').title = $('target').textContent;
-    status(error ? s.message : context.message || '', error || (context.error ?? !!context.message));
+    const message = shot?.reading ? '正在识别文字…' : shot?.error || (error ? s.message : context.message) || '';
+    status(message, !!shot?.error || error || (context.error ?? !!context.message));
     $('retry').hidden = !error;
-    $('popup-feedback').hidden = !error && !context.message;
+    $('capture-fallback').hidden = !failedSelection;
+    $('popup-feedback').hidden = !message;
     fit();
   });
 
@@ -140,12 +187,19 @@ if (view === 'main') {
     $('copy-announcement').textContent = '';
   }
   function resetSelection() {
+    captureId++;
+    if (shot) URL.revokeObjectURL(shot.url);
+    shot = null;
+    $('source-image').removeAttribute('src');
+    $('image-zoom').setAttribute('aria-pressed', 'false');
     preview = selectionDraft = sourceExpanded = false;
     source.value = '';
     session.clear();
   }
   function open(next) {
+    if (shot || selecting) resetSelection();
     context = next || {};
+    failedSelection = !!context.message && !context.hasTarget;
     sourceExpanded = false;
     clearCopyFeedback();
     if (typeof context.selected === 'string') {
@@ -161,11 +215,13 @@ if (view === 'main') {
     focusTimer = setTimeout(() => (preview ? popup : source).focus({ preventScroll: true }), 30);
   }
   $('source-toggle').onclick = () => {
-    sourceExpanded = !sourceExpanded;
+    if (shot) shot.expanded = !shot.expanded;
+    else sourceExpanded = !sourceExpanded;
     session.emit();
   };
   source.addEventListener('input', () => {
     clearCopyFeedback();
+    failedSelection = false;
     context.message = '';
     session.update(source.value);
   });
@@ -174,14 +230,68 @@ if (view === 'main') {
     session.setComposing(true);
   });
   source.addEventListener('compositionend', () => { session.source = source.value; session.setComposing(false); });
-  result.addEventListener('input', () => { clearCopyFeedback(); session.edit(result.value); });
+  function editResult() {
+    clearCopyFeedback();
+    if (shot?.mode === 'extract') { shot.text = result.value; session.emit(); }
+    else session.edit(result.value);
+  }
+  result.addEventListener('input', editResult);
   result.addEventListener('compositionstart', () => { clearCopyFeedback(); resultComposing = true; session.emit(); });
-  result.addEventListener('compositionend', () => { resultComposing = false; session.edit(result.value); });
+  result.addEventListener('compositionend', () => { resultComposing = false; editResult(); });
+  async function takeScreenshot(mode) {
+    if (selecting || busy) return;
+    const id = ++captureId;
+    selecting = true;
+    session.suspend();
+    let bytes;
+    try {
+      bytes = await invoke('capture_screenshot', { id });
+    } catch (error) {
+      context.message = String(error); context.error = true; session.resume(); return;
+    } finally { selecting = false; }
+    if (id !== captureId) return;
+    if (!(bytes.byteLength || bytes.length)) { session.resume(); return; }
+    resetSelection();
+    clearCopyFeedback();
+    const url = URL.createObjectURL(new Blob([bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes)], { type: 'image/png' }));
+    const image = { url, mode, expanded: true, reading: true, text: '', error: '', collapseOnReady: true };
+    shot = image;
+    context = {}; failedSelection = false;
+    $('source-image').src = url;
+    session.resume();
+    try {
+      const text = await invoke('recognize_screenshot', { id });
+      if (shot !== image) return;
+      image.text = text;
+      if (mode === 'extract') image.expanded = false;
+      else session.update(text);
+    } catch (error) {
+      if (shot === image) image.error = String(error);
+    } finally {
+      if (shot === image) { image.reading = false; session.emit(); }
+    }
+  }
+  $('screen-translate').onclick = $('capture-fallback').onclick = () => takeScreenshot('translate');
+  $('screen-extract').onclick = () => takeScreenshot('extract');
+  $('text-mode').onclick = () => { context = {}; resetSelection(); source.focus(); };
+  $('image-zoom').onclick = () => {
+    const zoom = $('image-zoom');
+    zoom.setAttribute('aria-pressed', String(zoom.getAttribute('aria-pressed') !== 'true'));
+  };
+  $('retake').onclick = () => takeScreenshot(shot.mode);
+  $('translate-extracted').onclick = () => {
+    if (!shot?.text.trim()) return;
+    shot.mode = 'translate'; shot.collapseOnReady = true;
+    clearCopyFeedback(); session.update(shot.text);
+  };
   async function output(copy = !context.hasTarget) {
-    if (!session.canOutput || busy || resultComposing) return;
+    const extracting = shot?.mode === 'extract';
+    if ((extracting ? !shot.text.trim() : !session.canOutput) || busy || resultComposing) return;
     busy = true; session.emit();
     try {
-      const receipt = await invoke('output', { text: session.result, serial: session.serial, copy });
+      const receipt = shot
+        ? await invoke('copy_screenshot_text', { text: extracting ? shot.text : session.result })
+        : await invoke('output', { text: session.result, serial: session.serial, copy });
       if (receipt.outcome === 'copied') {
         clearCopyFeedback();
         copyButton.setAttribute('data-copied', '');
@@ -212,8 +322,8 @@ if (view === 'main') {
   }
   renderLanguages(bootData.config);
   await listen('config-changed', ({ payload }) => { clearCopyFeedback(); renderLanguages(payload); session.update(session.source); });
-  window.addEventListener('blur', () => { if (!busy) { session.suspend(); context.hasTarget = false; } });
-  window.addEventListener('focus', () => { if (!session.suspended) return; session.resume(); });
+  window.addEventListener('blur', () => { if (!busy && !selecting) { session.suspend(); context.hasTarget = false; } });
+  window.addEventListener('focus', () => { if (session.suspended && !selecting) session.resume(); });
   wireFrame(); open(context);
 } else if (view === 'settings') {
   root.innerHTML = `<section class="panel settings">${header('设置')}<div class="body"><div class="row"><label for="address">API</label><div class="field input-group"><input id="address" placeholder="https://example.com/v1" autocomplete="off" spellcheck="false"></div></div><div class="row"><label for="key">Key</label><div class="field input-group"><input id="key" type="password" placeholder="API Key" autocomplete="off" spellcheck="false">${icon('eye', '显示密钥', 'eye')}</div></div><div class="row"><label for="model">模型</label><div class="field input-group"><input id="model" placeholder="模型名称" autocomplete="off" spellcheck="false">${icon('download', '获取模型', 'models')}<div class="model-options hidden" id="model-options"></div></div></div><div class="row"><label for="primary-language">主要语言</label><div class="field input-group"><select id="primary-language" aria-label="主要语言"></select></div></div><div class="row"><label for="secondary-language">常用外语</label><div class="field input-group"><select id="secondary-language" aria-label="常用外语"></select></div></div><div class="row"><label for="shortcut">快捷键</label><div class="field input-group"><button id="shortcut" class="hotkey" title="点击后按下新组合键"></button>${icon('reset', '恢复默认快捷键', 'reset')}</div></div><div class="settings-bottom"><label class="switch-label"><input id="quick" class="switch" type="checkbox">快速模式</label><button class="secondary" id="test">测试</button><button class="primary" id="save">保存</button></div><p class="status" id="status"></p></div></section>`;

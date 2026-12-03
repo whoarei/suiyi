@@ -1,6 +1,6 @@
 [package]
 name = "suiyi"
-version = "1.0.4"
+version = "1.1.0"
 description = "Translate selected text in place"
 edition = "2024"
 rust-version = "1.90"
@@ -25,7 +25,9 @@ semver = "1"
 httpdate = "1"
 winreg = "0.56"
 image = { version = "0.25", default-features = false, features = ["ico", "png"] }
-windows = { version = "0.61.3", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant", "Win32_UI_Accessibility", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem", "Win32_System_Com_StructuredStorage", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.61.3", features = ["Globalization", "Graphics_Imaging", "Media_Ocr", "Storage_Streams", "Win32_System_WinRT", "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant", "Win32_UI_Accessibility", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem", "Win32_System_Com_StructuredStorage", "Win32_UI_WindowsAndMessaging"] }
+
+windows-sys = { version = "0.61.2", features = ["Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_HiDpi", "Win32_System_LibraryLoader"] }
 
 [profile.release]
 panic = "abort"

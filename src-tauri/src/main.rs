@@ -9,6 +9,7 @@ mod native;
 #[cfg(test)]
 mod network_tests;
 mod scheduler;
+mod screenshot;
 mod store;
 mod theme;
 mod update;

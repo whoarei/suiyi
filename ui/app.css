@@ -6,6 +6,19 @@
 .popup:focus { outline: none; }
 .popup [hidden] { display: none !important; }
 .popup .header { gap: 8px; }
+.capture-tools { display: flex; margin-inline-start: auto; gap: 2px; flex-shrink: 0; }
+.capture-tools button, .text-action { padding: 4px 6px; border-radius: var(--control-radius); color: var(--accent-text); font-size: 12px; }
+.capture-tools button:hover, .text-action:hover { background: var(--accent-soft); }
+.popup #image-section { order: -1; }
+.image-viewport { overflow: auto; max-height: 156px; background: var(--field); border-radius: var(--control-radius); }
+#image-zoom { display: block; width: 100%; padding: 0; cursor: zoom-in; }
+#source-image { display: block; max-width: 100%; max-height: 132px; margin: auto; object-fit: contain; }
+#image-zoom[aria-pressed="true"] { width: max-content; min-width: 100%; cursor: zoom-out; }
+#image-zoom[aria-pressed="true"] img { max-width: none; max-height: none; }
+#image-transcript { color: var(--muted); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 78px; overflow-y: auto; margin-top: 6px; }
+#image-result-label { display: block; font-size: 12px; color: var(--muted); }
+.popup[data-image] #copy { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; width: auto; font-size: 12px; }
+.popup[data-image] .popup-translation { margin-top: 0; }
 .popup .header .icon { margin-inline-end: -5px; }
 .popup .body { padding-bottom: 11px; }
 .popup-content { display: flex; flex-direction: column; }
@@ -50,11 +63,9 @@
 .popup-feedback button { flex-shrink: 0; }
 
 .popup[data-preview] { width: 360px; }
-.popup[data-preview] .header { position: absolute; inset: 0 0 auto; height: 10px; padding: 0; z-index: 1; }
-.popup[data-preview] .header .icon { position: absolute; top: 6px; right: 7px; margin: 0; }
-.popup[data-preview] .body { padding-top: 14px; }
+.popup[data-preview] .header { padding-bottom: 0; }
 .popup[data-preview] .popup-translation { margin: 0; padding: 0; border: 0; }
-.popup[data-preview] .popup-translation .popup-text { width: calc(100% - 27px); font-size: 19px; }
+.popup[data-preview] .popup-translation .popup-text { font-size: 19px; }
 .popup[data-preview] .popup-source { order: 1; }
 .popup[data-preview] .popup-content:has(.popup-translation:not([hidden])) .popup-source {
   margin-top: 8px;

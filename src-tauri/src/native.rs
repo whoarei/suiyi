@@ -476,7 +476,7 @@ pub fn capture(trigger: u32, cancel: &CancellationToken) -> Result<Capture, Stri
             return Ok(Capture::Preview(text.clone()));
         }
         if read_only {
-            return Err("当前位置不是可用的可编辑输入框。".into());
+            return Err("未能读取选中的文字。".into());
         }
         if focus == 0 && target.identity.is_none() {
             return Err("无法确认原输入位置，可以使用复制模式。".into());

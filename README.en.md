@@ -12,6 +12,8 @@ Suiyi translates selected text on Windows. In a supported input field, enable Qu
 
 In supported webpages and other read-only areas, the same shortcut opens the translation window so you can preview and copy the translation. If the selection is unavailable, you can type or paste the source. Turn off Quick Mode to always preview translations first.
 
+Choose **Translate screen** or **Extract text** in the popup and drag over the text on your screen. Text extraction uses Windows OCR locally. Copy the result directly or choose **Translate** to send the recognized text to your configured translation service. Choose **Show image** to check the original, or press Esc while selecting to cancel.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/quick-replace-dark.en.gif">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/quick-replace.en.gif">
