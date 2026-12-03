@@ -284,7 +284,9 @@ pub fn pick() -> Result<Option<RgbImage>, String> {
 
 fn pick_physical() -> Result<Option<RgbImage>, String> {
     unsafe {
-        DwmFlush();
+        if DwmFlush() < 0 {
+            return Err(CAPTURE_ERROR.into());
+        }
         let desktop = Desktop::freeze()?;
         let mut cursor = POINT::default();
         GetCursorPos(&mut cursor);

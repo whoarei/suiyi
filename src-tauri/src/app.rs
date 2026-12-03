@@ -432,17 +432,22 @@ async fn capture_screenshot(
     state: State<'_, Runtime>,
     id: u64,
 ) -> Result<tauri::ipc::Response, String> {
+    const CAPTURE_ERROR: &str = "无法截取屏幕，请重试。";
     role(&window, &["main"])?;
     if state.busy.swap(true, Ordering::SeqCst) {
         return Err("正在处理，请稍候。".into());
     }
-    let captured = async {
-        window.hide().map_err(|_| "无法截取屏幕，请重试。")?;
-        tauri::async_runtime::spawn_blocking(crate::screenshot::capture)
-            .await
-            .map_err(|_| "无法截取屏幕，请重试。")?
-    }
-    .await;
+    let popup = window.clone();
+    let captured = tauri::async_runtime::spawn_blocking(move || {
+        popup.hide().map_err(|_| CAPTURE_ERROR)?;
+        // The visibility query waits for the UI thread to process the queued hide.
+        if popup.is_visible().map_err(|_| CAPTURE_ERROR)? {
+            return Err(CAPTURE_ERROR.into());
+        }
+        crate::screenshot::capture()
+    })
+    .await
+    .unwrap_or_else(|_| Err(CAPTURE_ERROR.into()));
     let _ = window.show();
     let _ = window.set_focus();
     state.busy.store(false, Ordering::SeqCst);
