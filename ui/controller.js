@@ -18,6 +18,10 @@ export class TranslationSession {
     this.timer = setTimeout(async () => {
       if (serial !== this.serial || this.composing || this.suspended) return;
       this.phase = 'translating'; this.emit();
+      const hint = setTimeout(() => {
+        if (serial === this.serial && !this.suspended) { this.phase = 'slow'; this.emit(); }
+      }, 15000);
+      this.timer = hint;
       try {
         const result = await this.invoke('translate', { text: this.source, serial });
         if (serial !== this.serial || this.suspended) return;
@@ -25,7 +29,7 @@ export class TranslationSession {
       } catch (error) {
         if (serial !== this.serial || this.suspended) return;
         this.result = ''; this.phase = 'error'; this.message = String(error);
-      }
+      } finally { clearTimeout(hint); }
       this.emit();
     }, immediate ? 0 : this.delay);
   }
@@ -34,7 +38,7 @@ export class TranslationSession {
   resume() { this.suspended = false; if (!this.canOutput && this.source.trim()) { this.update(this.source); } else this.emit(); }
   suspend() {
     this.suspended = true; clearTimeout(this.timer);
-    if (['waiting', 'translating', 'composing'].includes(this.phase)) { this.serial++; this.phase = 'waiting'; }
+    if (['waiting', 'translating', 'slow', 'composing'].includes(this.phase)) { this.serial++; this.phase = 'waiting'; }
     this.composing = false; this.invoke('cancel_translation', { invalidate: false }).catch(() => {});
   }
   retry() { this.update(this.source); this.schedule(true); }

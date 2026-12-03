@@ -18,6 +18,8 @@
     <string name="invalid_model">Enter a valid model name.</string>
     <string name="invalid_key">The API key contains invalid characters.</string>
     <string name="key_unavailable">Could not read the API key. Save it again in settings.</string>
+    <string name="still_translating">Still translating. You can cancel.</string>
+    <string name="still_testing">Still testing the translation connection…</string>
     <string name="translating">Translating…</string>
     <string name="invalid_source">Enter non-empty text no longer than 2,000 UTF-16 code units.</string>
     <string name="demo_limit">The demo translates Hello and Hello, world. between English and Chinese. Configure an API to translate other text.</string>

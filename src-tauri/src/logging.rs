@@ -3,6 +3,27 @@ static ROOT: OnceLock<PathBuf> = OnceLock::new();
 pub fn init(path: PathBuf) {
     let _ = ROOT.set(path);
 }
+pub fn translation(
+    model: &str,
+    characters: usize,
+    lines: usize,
+    elapsed: std::time::Duration,
+    limit: std::time::Duration,
+    outcome: &str,
+) {
+    if ROOT.get().is_some() {
+        write(
+            "translation-request",
+            &format!(
+                "model={model} chars={characters} lines={lines} elapsedMs={} limitMs={} {outcome}",
+                elapsed.as_millis(),
+                limit.as_millis()
+            ),
+            None,
+        );
+    }
+}
+
 pub fn write(stage: &str, outcome: &str, process: Option<&str>) {
     let folder = ROOT.get().cloned().unwrap_or_else(|| {
         PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("TranslationFloat")

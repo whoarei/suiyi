@@ -17,6 +17,8 @@
     <string name="invalid_model">请输入模型名称。</string>
     <string name="invalid_key">API Key 含无效字符。</string>
     <string name="key_unavailable">无法读取 API Key，请在随译中重新保存。</string>
+    <string name="still_translating">仍在翻译，可取消。</string>
+    <string name="still_testing">仍在测试翻译连接…</string>
     <string name="translating">正在翻译…</string>
     <string name="invalid_source">请选择不超过 2000 个 UTF-16 代码单元的非空文字。</string>
     <string name="demo_limit">演示仅支持「你好」和「你好，世界。」的中英互译。翻译其他文字，请在随译中配置 API。</string>

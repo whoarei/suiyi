@@ -179,8 +179,8 @@ public final class TranslationActivity extends Activity {
         setStatus(R.string.translating);
         TranslationSettings snapshot = settings;
         TranslationGuidance current = guidance;
-        request.start(() -> demoSample ? current.resolve(snapshot.defaults).format(input, TranslationClient.translateDemo(input))
-                        : TranslationClient.translate(this, snapshot, input, current), translation -> {
+        request.startTranslation(input, demoSample || snapshot.demo ? null : snapshot.model, (timing, signal) -> demoSample ? current.resolve(snapshot.defaults).format(input, TranslationClient.translateDemo(input))
+                        : TranslationClient.translate(this, snapshot, input, current, timing, signal), translation -> {
                     result.setText(translation);
                     output.setVisibility(View.VISIBLE);
                     setStatus(0);
@@ -189,7 +189,7 @@ public final class TranslationActivity extends Activity {
                     status.setText(failure.message(this));
                     status.setVisibility(View.VISIBLE);
                     refreshActions();
-                }, 15000);
+                }, () -> setStatus(R.string.still_translating));
         refreshActions();
     }
 

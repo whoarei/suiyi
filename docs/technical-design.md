@@ -4,7 +4,7 @@
 
 [Windows 客户端设计](design/windows.md) · [Android 客户端设计](design/android.md) · [文档目录](README.md)
 
-本文于 2026 年 12 月 3 日对照仓库代码整理，以 v1.2.0 标签为发布基线。Windows 更新安装时机的改动标为工作区设计。[v1.2.0 版本说明](releases/v1.2.0.md)
+本文于 2026 年 12 月 3 日对照仓库代码整理，以 v1.2.1 标签为发布基线。Windows 更新安装时机的改动标为工作区设计。[v1.2.1 版本说明](releases/v1.2.1.md)
 
 ## 从选区到译文
 

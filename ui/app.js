@@ -188,8 +188,11 @@ if (view === 'main') {
     if (command === 'translate' && shot?.mode === 'translate') {
       const bilingual = (guidance.choices.output ?? defaults.output) === 'bilingual';
       const single = { ...guidance, choices: { ...guidance.choices, output: 'translation' } };
-      const translated = await translateScreenshot(args.text, text => invoke(command, { ...args, text, guidance: single }),
-        () => args.serial === session.serial && !session.suspended);
+      const translated = await translateScreenshot(args.text, (text, current, total) => {
+        shot.progress = total > 1 ? t('正在翻译第 {current}/{total} 段…', { current, total }) : '';
+        session.emit();
+        return invoke(command, { ...args, text, guidance: single });
+      }, () => args.serial === session.serial && !session.suspended);
       return bilingual ? args.text + '\n\n' + translated : translated;
     }
     return invoke(command, args);
@@ -231,7 +234,7 @@ if (view === 'main') {
     if (shot) result.removeAttribute('maxlength'); else result.maxLength = 8000;
     result.readOnly = (!extracting && !['ready', 'edited'].includes(s.phase)) || busy;
     result.setAttribute('aria-label', t(resultLabel));
-    result.placeholder = t(({ waiting: '等待翻译…', translating: '翻译中…', composing: '选词中…', error: '翻译未完成' })[s.phase] || resultLabel);
+    result.placeholder = t(({ waiting: '等待翻译…', translating: '翻译中…', slow: '仍在翻译，可按 Esc 取消。', composing: '选词中…', error: '翻译未完成' })[s.phase] || resultLabel);
     primary.disabled = copyButton.disabled = !canOutput || resultComposing || busy;
     primary.hidden = !context.hasTarget;
     primary.textContent = t(busy ? '…' : selectionDraft ? '替换' : '填入');
@@ -242,7 +245,8 @@ if (view === 'main') {
     $('target').hidden = !context.hasTarget || !context.targetName;
     $('target').textContent = context.hasTarget ? t(context.targetName || '') : '';
     $('target').title = $('target').textContent;
-    const message = shot?.reading ? '正在识别文字…' : shot?.error || (error ? s.message : context.message) || '';
+    const progress = ['translating', 'slow'].includes(s.phase) ? shot?.progress : '';
+    const message = shot?.reading ? '正在识别文字…' : shot?.error || (error ? s.message : progress || context.message) || '';
     status(message, !!shot?.error || error || (context.error ?? !!context.message));
     $('retry').hidden = !error;
     $('capture-fallback').hidden = !failedSelection;
@@ -416,11 +420,12 @@ if (view === 'main') {
     origin = null; masked(); status(''); $('model-options').classList.add('hidden');
   }
   function input() { return { address: $('address').value.trim(), model: $('model').value.trim(), key: $('key').value, hotkey, quickMode: $('quick').checked, choices: defaultEditor.read(), ...languageEditor.value() }; }
-  async function request(task) {
+  async function request(task, waitMessage) {
     if (waiting) return; waiting = true;
     document.querySelectorAll('.row input,.row button,.row select,#test,#save,#quick').forEach((el) => el.disabled = true); status('正在连接…');
+    const hint = waitMessage && setTimeout(() => status(waitMessage), 15000);
     try { await task(); } catch (error) { status(String(error), true); }
-    finally { waiting = false; document.querySelectorAll('.row input,.row button,.row select,#test,#save,#quick').forEach((el) => el.disabled = false); }
+    finally { clearTimeout(hint); waiting = false; document.querySelectorAll('.row input,.row button,.row select,#test,#save,#quick').forEach((el) => el.disabled = false); }
   }
   $('address').addEventListener('input', () => { if (origin !== null) { $('key').value = ''; origin = null; } masked(); $('model-options').classList.add('hidden'); status(''); });
   $('eye').onclick = async () => {
@@ -432,7 +437,7 @@ if (view === 'main') {
   $('shortcut').addEventListener('blur', async () => { recording = false; $('shortcut').textContent = displayHotkey(hotkey); const restored = await invoke('record_shortcut', { recording: false }); if (!restored) status('快捷键暂时被占用，请更换后保存。', true); });
   $('reset').onclick = () => { hotkey = { modifiers: 3, virtualKey: 0x54 }; $('shortcut').textContent = displayHotkey(hotkey); };
   $('models').onclick = () => request(async () => { const { address, key } = input(); const models = await invoke('models', { address, key }); const list = $('model-options'); list.replaceChildren(); for (const model of models) { const button = document.createElement('button'); button.textContent = model; button.onclick = () => { $('model').value = model; list.classList.add('hidden'); }; list.append(button); } list.classList.toggle('hidden', !models.length); status(models.length ? t('已获取 {count} 个模型', { count: models.length }) : '未返回模型，可手动填写。'); });
-  $('test').onclick = () => request(async () => { const { address, model, key, primaryLanguage, secondaryLanguage } = input(); await invoke('test_connection', { address, model, key, primaryLanguage, secondaryLanguage }); status('测试通过'); });
+  $('test').onclick = () => request(async () => { const { address, model, key, primaryLanguage, secondaryLanguage } = input(); await invoke('test_connection', { address, model, key, primaryLanguage, secondaryLanguage }); status('测试通过'); }, '仍在测试翻译连接…');
   $('save').onclick = async () => { if (waiting || recording) return; try { await invoke('save_settings', { input: input() }); $('key').value = ''; masked(); await hide(); } catch (error) { status(String(error), true); } };
   window.addEventListener('blur', masked);
   await listen('settings-open', load);

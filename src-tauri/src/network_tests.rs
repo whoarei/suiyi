@@ -348,6 +348,50 @@ async fn oversized_response_is_rejected() {
     assert!(e.message.contains("过大"))
 }
 #[tokio::test]
+async fn translation_overrides_the_shared_clients_default_timeout() {
+    let mut reply = response(200, translated("Hello"));
+    reply.delay = Duration::from_millis(120);
+    let fake = serve(vec![reply]);
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_millis(20))
+        .build()
+        .unwrap();
+    let provider = Provider::new(client, &fake.url, "mock", "").unwrap();
+    assert_eq!(
+        provider
+            .translate("你好", &CancellationToken::new())
+            .await
+            .unwrap(),
+        "Hello"
+    );
+    assert_eq!(fake.requests.lock().unwrap().len(), 1);
+}
+
+// Exercise real HTTP deadlines on demand without adding half a minute to every build.
+#[tokio::test]
+#[ignore = "waits 32 seconds for real HTTP deadlines"]
+async fn slow_service_respects_short_and_multiline_deadlines() {
+    let mut short_reply = response(200, translated("late"));
+    short_reply.delay = Duration::from_secs(32);
+    let mut list_reply = response(200, translated(r#"{"lines":["a","b","c","d","e","f"]}"#));
+    list_reply.delay = short_reply.delay;
+    let short_server = serve(vec![short_reply]);
+    let list_server = serve(vec![list_reply]);
+    let client = api::translation_client();
+    let short = Provider::new(client.clone(), &short_server.url, "mock", "").unwrap();
+    let list = Provider::new(client, &list_server.url, "mock", "").unwrap();
+    let cancel = CancellationToken::new();
+    let (short_result, list_result) = tokio::join!(
+        short.translate("Hello", &cancel),
+        list.translate("1\r\n2\r3\n4\n5\n6", &cancel),
+    );
+    assert!(short_result.unwrap_err().message.contains("超时"));
+    assert_eq!(list_result.unwrap(), "a\r\nb\r\nc\r\nd\r\ne\r\nf");
+    assert_eq!(short_server.requests.lock().unwrap().len(), 1);
+    assert_eq!(list_server.requests.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn cancellation_discards_late_response() {
     let mut r = response(200, translated("late"));
     r.delay = Duration::from_millis(150);

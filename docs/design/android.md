@@ -24,7 +24,7 @@ Android 端使用 Java 和原生 Activity，包名为 `top.mossmoss.suiyi`，最
 
 ## 请求与界面生命周期
 
-`UiRequest` 在工作线程执行网络操作，通过主线程 Handler 更新界面。启动新请求、取消或超时都会推进请求代号，旧线程即使稍后返回，也不能更新当前界面。翻译界面的请求时限为 15 秒。[请求控制](../../android/app/src/main/java/top/mossmoss/suiyi/UiRequest.java)
+`UiRequest` 在工作线程执行网络操作，通过主线程 Handler 更新界面。启动新请求、取消或超时都会推进请求代号，旧线程即使稍后返回，也不能更新当前界面。翻译等待 15 秒时显示可取消的等待提示。每次请求连接时限为 8 秒，总时限按原文计算，超过 600 个字符为 90 秒，超过 120 个字符或达到 6 行为 60 秒，其余为 30 秒。超时或主动取消会中断工作线程并关闭对应的网络连接。[请求控制](../../android/app/src/main/java/top/mossmoss/suiyi/UiRequest.java)
 
 主界面修改原文时清除旧译文，离开页面时取消进行中的请求。每次保存设置递增 `revision`，主界面恢复时据此作废旧结果。旋转屏幕时可在内存中保留草稿，只有设置仍匹配才恢复译文。划词页停止时结束本次会话，避免离开原应用后再交回旧结果。[主界面](../../android/app/src/main/java/top/mossmoss/suiyi/TranslationActivity.java) · [划词页](../../android/app/src/main/java/top/mossmoss/suiyi/ProcessTextActivity.java)
 

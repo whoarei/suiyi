@@ -293,15 +293,7 @@ public final class SettingsActivity extends Activity {
         test.setEnabled(false);
         status.setText(connectionTest ? R.string.testing_connection : R.string.loading_models);
         if (connectionTest) {
-            request.start(() -> {
-                TranslationClient.Profile profile = profile(draft);
-                TranslationClient.translate(profile, profile.primary().sample);
-                TranslationClient.translate(profile, profile.other().sample + "\n\n" + profile.other().sample);
-                return true;
-            }, ok -> {
-                setIdle();
-                status.setText(R.string.connection_ok);
-            }, this::showFailure, 30000);
+            testSample(draft, false);
         } else {
             request.start(() -> TranslationClient.models(profile(draft)), models -> {
                 setIdle();
@@ -316,6 +308,19 @@ public final class SettingsActivity extends Activity {
                 }
             }, this::showFailure, 15000);
         }
+    }
+
+    private void testSample(Draft draft, boolean multiline) {
+        String sample = multiline ? draft.other.sample + "\n\n" + draft.other.sample : draft.primary.sample;
+        request.startTranslation(sample, draft.model, (timing, signal) ->
+                TranslationClient.translate(profile(draft), sample, "", timing, signal), result -> {
+            if (multiline) {
+                setIdle();
+                status.setText(R.string.connection_ok);
+            } else {
+                testSample(draft, true);
+            }
+        }, this::showFailure, () -> status.setText(R.string.still_testing));
     }
 
     private TranslationClient.Profile profile(Draft draft) throws TranslationClient.TranslationFailure {

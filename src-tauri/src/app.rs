@@ -77,6 +77,7 @@ pub struct Runtime {
     note_history: Mutex<Vec<String>>,
     hotkey: Mutex<Option<HotkeyWorker>>,
     client: reqwest::Client,
+    translation_client: reqwest::Client,
     target: Arc<Mutex<Option<Target>>>,
     context: Mutex<OpenContext>,
     busy: AtomicBool,
@@ -127,7 +128,7 @@ fn config_changed(app: &AppHandle, state: &Runtime) {
 }
 fn provider(state: &Runtime, address: &str, model: &str, key: &str) -> Result<Provider, String> {
     Provider::new(
-        state.client.clone(),
+        state.translation_client.clone(),
         address,
         model,
         &state.store.credential(address, key)?,
@@ -181,7 +182,25 @@ fn show(app: &AppHandle, label: &str, near_cursor: bool) {
         let _ = window.set_focus();
     }
 }
-fn notice(app: &AppHandle, message: &str) {
+fn dismiss_notice(app: &AppHandle, generation: u64, outcome: &str) {
+    if app
+        .state::<Runtime>()
+        .notice_generation
+        .compare_exchange(
+            generation,
+            generation + 1,
+            Ordering::SeqCst,
+            Ordering::SeqCst,
+        )
+        .is_ok()
+        && let Some(w) = app.get_webview_window("notice")
+    {
+        let _ = w.hide();
+        crate::logging::write("notice", outcome, None);
+    }
+}
+
+fn notice(app: &AppHandle, message: &str) -> u64 {
     let generation = app
         .state::<Runtime>()
         .notice_generation
@@ -195,21 +214,19 @@ fn notice(app: &AppHandle, message: &str) {
         let message = message.to_string();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(Duration::from_millis(100)).await;
-            if let Some(w) = a.get_webview_window("notice") {
-                let _ = w.emit("notice", message);
-            }
-            tokio::time::sleep(Duration::from_secs(3)).await;
             if a.state::<Runtime>()
                 .notice_generation
                 .load(Ordering::SeqCst)
                 == generation
                 && let Some(w) = a.get_webview_window("notice")
             {
-                let _ = w.hide();
-                crate::logging::write("notice", "hidden-after-3s", None);
+                let _ = w.emit("notice", message);
             }
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            dismiss_notice(&a, generation, "hidden-after-3s");
         });
     }
+    generation
 }
 fn open_copy(app: &AppHandle) {
     let state = app.state::<Runtime>();
@@ -300,10 +317,19 @@ fn trigger(app: &AppHandle) {
                     *state.target.lock().unwrap() = Some(target.clone());
                     let result = async {
                         let provider = active_provider(&state, Guidance::default())?;
-                        let translation = provider
-                            .translate(&text, &cancel)
-                            .await
-                            .map_err(|e| e.message)?;
+                        let pending = provider.translate(&text, &cancel);
+                        tokio::pin!(pending);
+                        let translation = tokio::select! {
+                            biased;
+                            result = &mut pending => result,
+                            _ = tokio::time::sleep(Duration::from_secs(15)) => {
+                                let id = notice(&app, "仍在翻译，再按一次快捷键可取消。");
+                                let result = pending.await;
+                                dismiss_notice(&app, id, "translation-ended");
+                                result
+                            }
+                        }
+                        .map_err(|e| e.message)?;
                         if cancel.is_cancelled() {
                             return Err("快速翻译已取消。".into());
                         }
@@ -363,7 +389,7 @@ fn trigger(app: &AppHandle) {
         state.busy.store(false, Ordering::SeqCst);
         if let Err(message) = result {
             crate::logging::write("quick-translation", &message, None);
-            notice(&app, &message)
+            notice(&app, &message);
         }
     });
 }
@@ -984,6 +1010,7 @@ pub fn run() {
         config: Mutex::new(config),
         hotkey: Mutex::new(None),
         client: api::client(),
+        translation_client: api::translation_client(),
         target: Arc::new(Mutex::new(None)),
         context: Mutex::new(OpenContext::default()),
         busy: AtomicBool::new(false),

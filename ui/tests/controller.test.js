@@ -17,6 +17,28 @@ test('IME composition sends no translation until committed', async () => {
   let requests = 0; const s = new TranslationSession(async (cmd) => { if (cmd === 'translate') { requests++; return 'Hello'; } }, () => {}, 0);
   s.resume(); s.setComposing(true); s.update('ni'); await tick(); assert.equal(requests, 0); s.setComposing(false); await tick(); assert.equal(requests, 1);
 });
+test('15 seconds shows a hint on the same request, and cancellation removes it', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const replies = [];
+  const session = new TranslationSession(command => command === 'translate'
+    ? new Promise(resolve => replies.push(resolve)) : Promise.resolve(), () => {}, 0);
+  session.resume(); session.update('first'); t.mock.timers.tick(0);
+  t.mock.timers.tick(14999);
+  assert.equal(session.phase, 'translating');
+  t.mock.timers.tick(1);
+  assert.equal(session.phase, 'slow');
+  t.mock.timers.tick(7000);
+  assert.equal(replies.length, 1);
+  replies[0]('done'); await Promise.resolve();
+  assert.equal(session.phase, 'ready');
+  assert.equal(session.result, 'done');
+  session.update('second'); t.mock.timers.tick(0);
+  session.suspend(); t.mock.timers.tick(15000);
+  assert.equal(session.phase, 'waiting');
+  replies[1]('late'); await Promise.resolve();
+  assert.equal(session.result, '');
+});
+
 test('edited result and successful clearing', async () => {
   const s = new TranslationSession(async (cmd) => cmd === 'translate' ? 'Hello' : undefined, () => {}, 0);
   s.resume(); s.update('你好'); await tick(); s.edit('Hi'); assert.equal(s.result, 'Hi'); assert.ok(s.canOutput); s.clear(); assert.equal(s.source, ''); assert.equal(s.result, ''); assert.equal(s.canOutput, false);

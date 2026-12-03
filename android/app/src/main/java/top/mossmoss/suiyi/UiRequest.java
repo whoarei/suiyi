@@ -1,12 +1,19 @@
 package top.mossmoss.suiyi;
 
 import android.content.Context;
+import android.os.CancellationSignal;
 import android.os.Handler;
+import android.os.SystemClock;
+import android.util.Log;
 import android.os.Looper;
 
 final class UiRequest {
     interface Work<T> {
         T run() throws Failure;
+    }
+
+    interface TranslationWork<T> {
+        T run(TranslationTiming timing, CancellationSignal signal) throws Failure;
     }
 
     interface Result<T> {
@@ -16,6 +23,8 @@ final class UiRequest {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Thread worker;
     private Runnable timeoutTask;
+    private Runnable waitHint;
+    private CancellationSignal networkCancel;
     private int generation;
 
     <T> void start(Work<T> work, Result<T> success, Result<Failure> failure, long timeoutMillis) {
@@ -37,6 +46,31 @@ final class UiRequest {
         worker.start();
     }
 
+    <T> void startTranslation(String source, String model, TranslationWork<T> work,
+                              Result<T> success, Result<Failure> failure, Runnable onWait) {
+        TranslationTiming timing = TranslationTiming.of(source);
+        CancellationSignal signal = new CancellationSignal();
+        long started = SystemClock.elapsedRealtime();
+        start(() -> work.run(timing, signal), value -> {
+            logTranslation(model, timing, started, "ok");
+            success.accept(value);
+        }, error -> {
+            logTranslation(model, timing, started, error.message == R.string.request_timeout ? "timeout" : "error");
+            failure.accept(error);
+        }, timing.timeoutMillis());
+        networkCancel = signal;
+        waitHint = onWait;
+        handler.postDelayed(waitHint, TranslationTiming.WAIT_HINT_MS);
+    }
+
+    private static void logTranslation(String model, TranslationTiming timing, long started, String outcome) {
+        if (model != null) {
+            Log.i("SuiyiTranslation", "model=" + model + " chars=" + timing.characters()
+                    + " lines=" + timing.lines() + " elapsedMs=" + (SystemClock.elapsedRealtime() - started)
+                    + " limitMs=" + timing.timeoutMillis() + " " + outcome);
+        }
+    }
+
     boolean running() {
         return worker != null;
     }
@@ -46,6 +80,14 @@ final class UiRequest {
         if (worker != null) {
             worker.interrupt();
             worker = null;
+        }
+        if (networkCancel != null) {
+            networkCancel.cancel();
+            networkCancel = null;
+        }
+        if (waitHint != null) {
+            handler.removeCallbacks(waitHint);
+            waitHint = null;
         }
         if (timeoutTask != null) {
             handler.removeCallbacks(timeoutTask);

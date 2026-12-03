@@ -167,7 +167,8 @@ public final class ProcessTextActivity extends Activity {
         replace.setVisibility(View.GONE);
         status.setText(R.string.translating);
         TranslationGuidance current = guidance;
-        request.start(() -> TranslationClient.translate(this, settings, source, current), output -> {
+        request.startTranslation(source, settings.demo ? null : settings.model, (timing, signal) ->
+                TranslationClient.translate(this, settings, source, current, timing, signal), output -> {
             if (isFinishing()) {
                 return;
             }
@@ -190,7 +191,7 @@ public final class ProcessTextActivity extends Activity {
                 actions.setVisibility(View.VISIBLE);
                 NativeUi.setIconLabel(cancel, R.string.close);
             }
-        }, 15000);
+        }, () -> status.setText(R.string.still_translating));
     }
 
     private String editedResult() {

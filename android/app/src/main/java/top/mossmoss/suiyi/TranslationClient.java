@@ -2,6 +2,7 @@ package top.mossmoss.suiyi;
 
 import android.content.Context;
 import android.net.Uri;
+import android.os.CancellationSignal;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -28,7 +29,8 @@ final class TranslationClient {
 
     record Profile(String address, String model, String key, Language primary, Language other) {}
 
-    static String translate(Context context, TranslationSettings settings, String source, TranslationGuidance overrides)
+    static String translate(Context context, TranslationSettings settings, String source, TranslationGuidance overrides,
+                            TranslationTiming timing, CancellationSignal signal)
             throws TranslationFailure {
         TranslationGuidance guidance = overrides.resolve(settings.defaults);
         if (settings.demo) {
@@ -39,7 +41,7 @@ final class TranslationClient {
         }
         Profile profile = resolveProfile(context, settings, settings.address, settings.model,
                 "", false, settings.primary, settings.other);
-        return guidance.format(source, translate(profile, source, guidance.instruction(context)));
+        return guidance.format(source, translate(profile, source, guidance.instruction(context), timing, signal));
     }
 
     static Profile resolveProfile(Context context, TranslationSettings saved, String address,
@@ -72,18 +74,15 @@ final class TranslationClient {
         }
     }
 
-    static String translate(Profile profile, String source) throws TranslationFailure {
-        return translate(profile, source, "");
-    }
-
-    private static String translate(Profile profile, String source, String guidance) throws TranslationFailure {
+    static String translate(Profile profile, String source, String guidance, TranslationTiming timing,
+                            CancellationSignal signal) throws TranslationFailure {
         if (!hasText(source) || source.length() > MAX_SOURCE) {
             throw new TranslationFailure(R.string.invalid_source);
         }
         String[] lines = source.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
         try {
             byte[] request = payload(profile, source, lines.length, guidance).getBytes(StandardCharsets.UTF_8);
-            String body = request(profile, "/chat/completions", request, 64 * 1024);
+            String body = request(profile, "/chat/completions", request, 64 * 1024, timing.timeoutMillis(), signal);
             return parse(body, lines, source.contains("\r\n"));
         } catch (JSONException exception) {
             throw new TranslationFailure(R.string.invalid_response);
@@ -96,7 +95,7 @@ final class TranslationClient {
         try {
             for (int page = 0; page < 20; page++) {
                 String path = cursor.isEmpty() ? "/models" : "/models?after=" + Uri.encode(cursor);
-                JSONObject response = new JSONObject(request(profile, path, null, 2 * 1024 * 1024));
+                JSONObject response = new JSONObject(request(profile, path, null, 2 * 1024 * 1024, 10_000, null));
                 JSONArray data = response.getJSONArray("data");
                 for (int index = 0; index < data.length(); index++) {
                     JSONObject entry = data.optJSONObject(index);
@@ -130,18 +129,25 @@ final class TranslationClient {
         throw new TranslationFailure(R.string.invalid_models);
     }
 
-    private static String request(Profile profile, String path, byte[] data, int limit)
+    private static String request(Profile profile, String path, byte[] data, int limit,
+                                  int readTimeoutMillis, CancellationSignal signal)
             throws TranslationFailure, JSONException {
         HttpURLConnection connection = null;
         try {
             checkInterrupted();
             connection = (HttpURLConnection) URI.create(profile.address + path).toURL().openConnection();
             connection.setConnectTimeout(8000);
-            connection.setReadTimeout(10000);
+            connection.setReadTimeout(readTimeoutMillis);
             connection.setInstanceFollowRedirects(false);
             connection.setRequestProperty("Accept", "application/json");
             if (!profile.key.isEmpty()) {
                 connection.setRequestProperty("Authorization", "Bearer " + profile.key);
+            }
+            if (signal != null) {
+                HttpURLConnection active = connection;
+                // A blocked socket read may ignore Thread.interrupt. Close it off the UI thread.
+                signal.setOnCancelListener(() -> new Thread(active::disconnect, "suiyi-disconnect").start());
+                if (signal.isCanceled()) throw new TranslationFailure(R.string.cancelled);
             }
             if (data != null) {
                 connection.setRequestMethod("POST");
@@ -168,6 +174,7 @@ final class TranslationClient {
         } catch (IOException | IllegalArgumentException exception) {
             throw new TranslationFailure(R.string.network_failure);
         } finally {
+            if (signal != null) signal.setOnCancelListener(null);
             if (connection != null) {
                 connection.disconnect();
             }

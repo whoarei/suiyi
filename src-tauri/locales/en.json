@@ -1,5 +1,9 @@
 {
   "沿用设置（{value}）": "Use default ({value})",
+  "仍在翻译，可按 Esc 取消。": "Still translating. Press Esc to cancel.",
+  "仍在翻译，再按一次快捷键可取消。": "Still translating. Press the shortcut again to cancel.",
+  "仍在测试翻译连接…": "Still testing the translation connection…",
+  "正在翻译第 {current}/{total} 段…": "Translating part {current} of {total}…",
   "本次补充": "For this translation",
   "本次补充（已应用）": "For this translation (applied)",
   "补充说明": "Translation note",
