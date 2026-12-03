@@ -432,6 +432,10 @@ async fn capture_screenshot(
     state: State<'_, Runtime>,
     id: u64,
 ) -> Result<tauri::ipc::Response, String> {
+    use windows_sys::Win32::Graphics::Dwm::{
+        DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindowAttribute,
+    };
+
     const CAPTURE_ERROR: &str = "无法截取屏幕，请重试。";
     role(&window, &["main"])?;
     if state.busy.swap(true, Ordering::SeqCst) {
@@ -439,12 +443,32 @@ async fn capture_screenshot(
     }
     let popup = window.clone();
     let captured = tauri::async_runtime::spawn_blocking(move || {
-        popup.hide().map_err(|_| CAPTURE_ERROR)?;
-        // The visibility query waits for the UI thread to process the queued hide.
-        if popup.is_visible().map_err(|_| CAPTURE_ERROR)? {
+        let hwnd = popup.hwnd().map_err(|_| CAPTURE_ERROR)?;
+        let set_transitions_disabled = |disabled: bool| {
+            let disabled = i32::from(disabled);
+            unsafe {
+                DwmSetWindowAttribute(
+                    hwnd.0,
+                    DWMWA_TRANSITIONS_FORCEDISABLED as u32,
+                    (&raw const disabled).cast(),
+                    size_of::<i32>() as u32,
+                ) >= 0
+            }
+        };
+        // A DWM hide animation can keep drawing pixels after the window is hidden.
+        if !set_transitions_disabled(true) {
             return Err(CAPTURE_ERROR.into());
         }
-        crate::screenshot::capture()
+        let result = (|| {
+            popup.hide().map_err(|_| CAPTURE_ERROR)?;
+            // The visibility query waits for the UI thread to process the queued hide.
+            if popup.is_visible().map_err(|_| CAPTURE_ERROR)? {
+                return Err(CAPTURE_ERROR.into());
+            }
+            crate::screenshot::capture()
+        })();
+        set_transitions_disabled(false);
+        result
     })
     .await
     .unwrap_or_else(|_| Err(CAPTURE_ERROR.into()));
